@@ -1,19 +1,15 @@
 import { NextResponse } from "next/server";
 import { getSheets, SPREADSHEET_ID } from "@/lib/sheets";
 
-
-    const sheets = google.sheets({ version: "v4", auth: (await auth.getClient()) as any });
-
-    const spreadsheetId = "1CSplGC-iNJ93Bv5dx3Wrqk_JsvE8sjgrYVYzBmbkIoQ"; 
-    const range = "vragen!A2:G";
-
+export async function GET() {
+  try {
+    const sheets = await getSheets();
     const res = await sheets.spreadsheets.values.get({
-      spreadsheetId,
-      range,
+      spreadsheetId: SPREADSHEET_ID,
+      range: "vragen!A2:G",
     });
 
     const rows = res.data.values || [];
-
     return NextResponse.json({ vragen: rows });
   } catch (error: any) {
     console.error("API fout:", error);
