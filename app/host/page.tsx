@@ -1,0 +1,662 @@
+'use client'
+
+import { useState, useEffect } from 'react'
+
+interface Speler {
+  id: string
+  naam: string
+  registratieTijd: string
+}
+
+interface QuizStatus {
+  actief: boolean
+  ronde: number
+  vraagIndex: number
+  totaalRondes: number
+  huidigVraag?: any
+  fase: string
+  rondeVragen?: any[]
+}
+
+interface SpelerScore {
+  speler_id: string
+  naam: string
+  scoreRonde: number
+  scoreTotaal: number
+  aantalGoed: number
+  aantalFout: number
+  positie: number
+}
+
+interface RondeDetails {
+  vraag_id: string
+  vraag: string
+  correct_antwoord: string
+  spelerAntwoorden: {
+    speler_id: string
+    naam: string
+    gekozenAntwoord: string
+    isCorrect: boolean
+  }[]
+}
+
+export default function HostPage() {
+  const [spelers, setSpelers] = useState<Speler[]>([])
+  const [quizStatus, setQuizStatus] = useState<QuizStatus>({
+    actief: false,
+    ronde: 0,
+    vraagIndex: 0,
+    totaalRondes: 1,
+    fase: 'setup'
+  })
+  const [selectedCategorien, setSelectedCategorien] = useState<string[]>([])
+  const [loading, setLoading] = useState(false)
+  const [volgendeVraagLoading, setVolgendeVraagLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  
+  // Scores data
+  const [scores, setScores] = useState<SpelerScore[]>([])
+  const [rondeDetails, setRondeDetails] = useState<RondeDetails[]>([])
+  const [activeVraag, setActiveVraag] = useState<number>(0)
+  const [scoresLoading, setScoresLoading] = useState(false)
+
+  // Poll data elke 5 seconden
+  useEffect(() => {
+    const interval = setInterval(async () => {
+      await fetchSpelers()
+      await fetchQuizStatus()
+    }, 5000)
+
+    // Initial load
+    fetchSpelers()
+    fetchQuizStatus()
+
+    return () => clearInterval(interval)
+  }, [])
+
+  // Fetch scores when in ronde-samenvatting or ranglijst fase
+  useEffect(() => {
+    if (quizStatus.fase === 'ronde-samenvatting' || quizStatus.fase === 'ranglijst') {
+      fetchScores()
+    }
+  }, [quizStatus.fase, quizStatus.ronde])
+
+  const fetchSpelers = async () => {
+    try {
+      const response = await fetch('/api/spelers')
+      if (response.ok) {
+        const data = await response.json()
+        setSpelers(data.spelers || [])
+      }
+    } catch (err) {
+      console.error('Fout bij ophalen spelers:', err)
+    }
+  }
+
+  const fetchQuizStatus = async () => {
+    try {
+      const response = await fetch('/api/status')
+      if (response.ok) {
+        const data = await response.json()
+        setQuizStatus(data)
+      }
+    } catch (err) {
+      console.error('Fout bij ophalen quiz status:', err)
+    }
+  }
+
+  const fetchScores = async () => {
+    setScoresLoading(true)
+    try {
+      const response = await fetch(`/api/scores?ronde=${quizStatus.ronde}&details=true`)
+      if (response.ok) {
+        const data = await response.json()
+        setScores(data.scores || [])
+        setRondeDetails(data.rondeDetails || [])
+      }
+    } catch (err) {
+      console.error('Fout bij ophalen scores:', err)
+    } finally {
+      setScoresLoading(false)
+    }
+  }
+
+  const startQuiz = async () => {
+    if (selectedCategorien.length === 0) {
+      setError('Selecteer minimaal één categorie')
+      return
+    }
+    if (spelers.length === 0) {
+      setError('Er zijn geen spelers geregistreerd')
+      return
+    }
+
+    setLoading(true)
+    setError(null)
+
+    try {
+      const response = await fetch('/api/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          actie: 'start',
+          categorien: selectedCategorien,
+          rondes: quizStatus.totaalRondes
+        })
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        setQuizStatus(data)
+      } else {
+        const errorData = await response.json()
+        setError(errorData.error || 'Fout bij starten quiz')
+      }
+    } catch (err) {
+      setError('Netwerkfout bij starten quiz')
+    }
+
+    setLoading(false)
+  }
+
+  const volgendeVraag = async () => {
+    setVolgendeVraagLoading(true)
+    setError(null)
+    
+    try {
+      const response = await fetch('/api/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actie: 'volgende' })
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        setQuizStatus(data)
+      } else {
+        setError('Fout bij volgende vraag')
+      }
+    } catch (err) {
+      setError('Fout bij volgende vraag')
+    }
+    
+    setVolgendeVraagLoading(false)
+  }
+
+  const toonRanglijst = async () => {
+    setLoading(true)
+    try {
+      const response = await fetch('/api/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actie: 'toon_ranglijst' })
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        setQuizStatus(data)
+      }
+    } catch (err) {
+      setError('Fout bij tonen ranglijst')
+    }
+    setLoading(false)
+  }
+
+  const volgendeRonde = async () => {
+    setLoading(true)
+    try {
+      const response = await fetch('/api/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actie: 'volgende_ronde' })
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        setQuizStatus(data)
+      }
+    } catch (err) {
+      setError('Fout bij starten volgende ronde')
+    }
+    setLoading(false)
+  }
+
+  const beeindigQuiz = async () => {
+    setLoading(true)
+    try {
+      const response = await fetch('/api/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actie: 'stop' })
+      })
+
+      if (response.ok) {
+        const data = await response.json()
+        setQuizStatus(data)
+      }
+    } catch (err) {
+      setError('Fout bij beëindigen quiz')
+    }
+    setLoading(false)
+  }
+
+  const markeerSlechteVraag = async () => {
+    if (!quizStatus.huidigVraag) return
+
+    try {
+      const response = await fetch('/api/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          vraag_id: quizStatus.huidigVraag.id,
+          ronde: quizStatus.ronde,
+          reden: 'Gemarkeerd door host tijdens quiz'
+        })
+      })
+
+      if (response.ok) {
+        alert('Vraag gemarkeerd voor review')
+      }
+    } catch (err) {
+      setError('Fout bij markeren vraag')
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-100 p-6">
+      <div className="max-w-6xl mx-auto">
+        
+        {/* Header */}
+        <div className="bg-white rounded-lg shadow p-6 mb-6">
+          <h1 className="text-3xl font-bold text-gray-800 mb-2">Quiz Host Panel</h1>
+          <div className="flex items-center gap-4">
+            <span className={`px-3 py-1 rounded-full text-sm font-medium ${
+              quizStatus.actief 
+                ? 'bg-green-100 text-green-800' 
+                : 'bg-gray-100 text-gray-800'
+            }`}>
+              {quizStatus.actief ? 'Quiz Actief' : 'Quiz Inactief'}
+            </span>
+            {quizStatus.actief && (
+              <span className="text-gray-600">
+                Ronde {quizStatus.ronde} van {quizStatus.totaalRondes} | 
+                Vraag {quizStatus.vraagIndex + 1} van 10 | 
+                Fase: {quizStatus.fase}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {error && (
+          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-6">
+            {error}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          
+          {/* Spelers */}
+          <div className="lg:col-span-1">
+            <div className="bg-white rounded-lg shadow p-6">
+              <h2 className="text-xl font-semibold mb-4">
+                Geregistreerde Spelers ({spelers.length})
+              </h2>
+              <div className="space-y-2 max-h-96 overflow-y-auto">
+                {spelers.length === 0 ? (
+                  <p className="text-gray-500">Geen spelers geregistreerd</p>
+                ) : (
+                  spelers.map(speler => (
+                    <div key={speler.id} className="flex justify-between items-center p-2 bg-gray-50 rounded">
+                      <span className="font-medium">{speler.naam}</span>
+                      <span className="text-sm text-gray-500">
+                        {new Date(speler.registratieTijd).toLocaleTimeString()}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Quiz Controls */}
+          <div className="lg:col-span-2">
+            
+            {/* Setup fase */}
+            {quizStatus.fase === 'setup' && (
+              <div className="bg-white rounded-lg shadow p-6">
+                <h2 className="text-xl font-semibold mb-4">Quiz Setup</h2>
+                
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Aantal Rondes
+                  </label>
+                  <select 
+                    value={quizStatus.totaalRondes}
+                    onChange={(e) => setQuizStatus(prev => ({ ...prev, totaalRondes: parseInt(e.target.value) }))}
+                    className="border rounded px-3 py-2"
+                  >
+                    {[1,2,3,4,5].map(n => (
+                      <option key={n} value={n}>{n} ronde{n > 1 ? 's' : ''}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="mb-6">
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Selecteer Categorieën
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {['Sport', 'Muziek', 'Film', 'Geschiedenis', 'Eten & drinken', 'Dieren', 'Economie', "Merken & Logo\'s", "Decennia 80\'s & 90\'s", 'Wetenschap & Technologie', 'Geografie', 'Kunst & Literatuur'].map(categorie => (
+                      <label key={categorie} className="flex items-center p-2 hover:bg-gray-50 rounded border">
+                        <input
+                          type="checkbox"
+                          checked={selectedCategorien.includes(categorie)}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedCategorien(prev => [...prev, categorie])
+                            } else {
+                              setSelectedCategorien(prev => prev.filter(c => c !== categorie))
+                            }
+                          }}
+                          className="mr-3"
+                        />
+                        <span className="text-gray-700">{categorie}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {selectedCategorien.length > 0 && (
+                    <div className="mt-2 text-sm text-green-600">
+                      Geselecteerd: {selectedCategorien.join(', ')}
+                    </div>
+                  )}
+                </div>
+
+                <button
+                  onClick={startQuiz}
+                  disabled={loading || spelers.length === 0 || selectedCategorien.length === 0}
+                  className="w-full bg-blue-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {loading ? 'Bezig...' : 'Start Quiz'}
+                </button>
+              </div>
+            )}
+
+            {/* Quiz actief - Vraag fase */}
+            {quizStatus.actief && quizStatus.fase === 'vraag' && (
+              <div className="bg-white rounded-lg shadow p-6">
+                <h2 className="text-xl font-semibold mb-4">Quiz Besturing</h2>
+                
+                {/* Huidige Vraag */}
+                {quizStatus.huidigVraag && (
+                  <div className="mb-6 p-6 bg-white border-2 border-blue-200 rounded-lg shadow-sm">
+                    <div className="flex justify-between items-start mb-4">
+                      <h3 className="font-bold text-xl text-gray-900">Huidige Vraag</h3>
+                      <div className="text-sm bg-blue-100 px-3 py-1 rounded-full">
+                        {quizStatus.huidigVraag.categorie} | {quizStatus.huidigVraag.type}
+                      </div>
+                    </div>
+                    
+                    <div className="mb-4 p-4 bg-gray-50 rounded-lg">
+                      <p className="text-lg font-medium text-gray-900 leading-relaxed">
+                        {quizStatus.huidigVraag.vraag}
+                      </p>
+                    </div>
+                    
+                    {quizStatus.huidigVraag.opties && (
+                      <div className="mb-4 p-3 bg-yellow-50 rounded-lg">
+                        <p className="font-semibold text-gray-800 mb-2">Antwoordopties:</p>
+                        <p className="text-gray-700">{quizStatus.huidigVraag.opties}</p>
+                      </div>
+                    )}
+                    
+                    <div className="p-3 bg-green-50 rounded-lg border-l-4 border-green-400">
+                      <p className="font-semibold text-green-800 mb-1">Correct antwoord:</p>
+                      <p className="font-mono text-lg font-bold text-green-900 bg-white px-3 py-2 rounded border">
+                        {quizStatus.huidigVraag.correct_antwoord}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Control Buttons */}
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    onClick={volgendeVraag}
+                    disabled={volgendeVraagLoading}
+                    className="bg-green-600 text-white py-2 px-4 rounded hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {volgendeVraagLoading ? (
+                      <div className="flex items-center">
+                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                        Laden...
+                      </div>
+                    ) : (
+                      'Volgende Vraag'
+                    )}
+                  </button>
+                  
+                  <button
+                    onClick={markeerSlechteVraag}
+                    className="bg-red-600 text-white py-2 px-4 rounded hover:bg-red-700"
+                  >
+                    Markeer Slechte Vraag
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Ronde Samenvatting fase */}
+            {quizStatus.fase === 'ronde-samenvatting' && (
+              <div className="space-y-6">
+                <div className="bg-white rounded-lg shadow p-6">
+                  <h2 className="text-xl font-semibold mb-4">Ronde {quizStatus.ronde} Samenvatting</h2>
+                  
+                  {scoresLoading ? (
+                    <div className="flex items-center justify-center p-8">
+                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mr-3"></div>
+                      <span>Laden...</span>
+                    </div>
+                  ) : (
+                    <>
+                      {/* Top 5 Scores */}
+                      <div className="mb-6">
+                        <h3 className="text-lg font-semibold mb-3">Top 5 van deze ronde</h3>
+                        <div className="space-y-2">
+                          {scores.slice(0, 5).map((speler, index) => (
+                            <div key={speler.speler_id} className="flex justify-between items-center p-3 bg-gray-50 rounded">
+                              <div className="flex items-center space-x-3">
+                                <span className={`w-6 h-6 rounded-full flex items-center justify-center text-sm font-bold ${
+                                  index === 0 ? 'bg-yellow-400 text-white' :
+                                  index === 1 ? 'bg-gray-400 text-white' :
+                                  index === 2 ? 'bg-orange-400 text-white' :
+                                  'bg-blue-100 text-blue-800'
+                                }`}>
+                                  {index + 1}
+                                </span>
+                                <span className="font-medium">{speler.naam}</span>
+                              </div>
+                              <div className="text-right">
+                                <div className="font-bold text-green-600">
+                                  {speler.scoreRonde} punt{speler.scoreRonde !== 1 ? 'en' : ''}
+                                </div>
+                                <div className="text-sm text-gray-500">
+                                  Totaal: {speler.scoreTotaal}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Vragen Details */}
+                      {rondeDetails.length > 0 && (
+                        <div className="mb-6">
+                          <h3 className="text-lg font-semibold mb-3">Vragen en Antwoorden</h3>
+                          
+                          {/* Vraag Selector */}
+                          <div className="flex flex-wrap gap-2 mb-4">
+                            {rondeDetails.map((_, index) => (
+                              <button
+                                key={index}
+                                onClick={() => setActiveVraag(index)}
+                                className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${
+                                  activeVraag === index
+                                    ? 'bg-blue-600 text-white'
+                                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                                }`}
+                              >
+                                Vraag {index + 1}
+                              </button>
+                            ))}
+                          </div>
+
+                          {/* Actieve Vraag Details */}
+                          {rondeDetails[activeVraag] && (
+                            <div className="space-y-4">
+                              <div className="p-4 bg-blue-50 rounded-lg border-l-4 border-blue-400">
+                                <h4 className="font-semibold text-blue-900 mb-2">
+                                  Vraag {activeVraag + 1}
+                                </h4>
+                                <p className="text-blue-800 mb-3">
+                                  {rondeDetails[activeVraag].vraag}
+                                </p>
+                                <div className="bg-white p-3 rounded border">
+                                  <span className="text-sm font-medium text-gray-600">Correct antwoord: </span>
+                                  <span className="font-bold text-green-600">
+                                    {rondeDetails[activeVraag].correct_antwoord}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {/* Speler Antwoorden */}
+                              <div className="space-y-2">
+                                <h5 className="font-medium text-gray-700">Antwoorden van spelers:</h5>
+                                <div className="grid gap-2">
+                                  {rondeDetails[activeVraag].spelerAntwoorden.map((antwoord) => (
+                                    <div
+                                      key={antwoord.speler_id}
+                                      className={`flex justify-between items-center p-3 rounded-lg border ${
+                                        antwoord.isCorrect
+                                          ? 'bg-green-50 border-green-200'
+                                          : 'bg-red-50 border-red-200'
+                                      }`}
+                                    >
+                                      <span className="font-medium">{antwoord.naam}</span>
+                                      <div className="flex items-center space-x-2">
+                                        <span className={`${
+                                          antwoord.isCorrect ? 'text-green-700' : 'text-red-700'
+                                        }`}>
+                                          {antwoord.gekozenAntwoord}
+                                        </span>
+                                        <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold ${
+                                          antwoord.isCorrect
+                                            ? 'bg-green-500 text-white'
+                                            : 'bg-red-500 text-white'
+                                        }`}>
+                                          {antwoord.isCorrect ? '✓' : '✗'}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  <button
+                    onClick={toonRanglijst}
+                    disabled={loading}
+                    className="w-full bg-purple-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-purple-700 disabled:opacity-50"
+                  >
+                    {loading ? 'Laden...' : 'Ga naar Ranglijst'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Ranglijst fase */}
+            {quizStatus.fase === 'ranglijst' && (
+              <div className="bg-white rounded-lg shadow p-6">
+                <h2 className="text-xl font-semibold mb-4">Ranglijst Ronde {quizStatus.ronde}</h2>
+                
+                {scoresLoading ? (
+                  <div className="flex items-center justify-center p-8">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mr-3"></div>
+                    <span>Laden...</span>
+                  </div>
+                ) : (
+                  <div className="mb-6">
+                    <h3 className="text-lg font-semibold mb-4">Volledige Ranglijst</h3>
+                    <div className="space-y-3">
+                      {scores.map((speler, index) => (
+                        <div key={speler.speler_id} className={`flex justify-between items-center p-4 rounded-lg border-2 ${
+                          index < 3 ? 'border-yellow-300 bg-yellow-50' : 'border-gray-200 bg-gray-50'
+                        }`}>
+                          <div className="flex items-center space-x-4">
+                            <div className={`w-10 h-10 rounded-full flex items-center justify-center text-lg font-bold ${
+                              index === 0 ? 'bg-yellow-400 text-white' :
+                              index === 1 ? 'bg-gray-400 text-white' :
+                              index === 2 ? 'bg-orange-400 text-white' :
+                              'bg-blue-100 text-blue-800'
+                            }`}>
+                              {index + 1}
+                            </div>
+                            <div>
+                              <div className="font-bold text-lg">{speler.naam}</div>
+                              <div className="text-sm text-gray-600">
+                                {speler.aantalGoed} goed, {speler.aantalFout} fout
+                              </div>
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-2xl font-bold text-blue-600">
+                              {speler.scoreTotaal}
+                            </div>
+                            <div className="text-sm text-gray-500">
+                              Ronde: {speler.scoreRonde}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex gap-3">
+                  {quizStatus.ronde < quizStatus.totaalRondes ? (
+                    <button
+                      onClick={volgendeRonde}
+                      disabled={loading}
+                      className="bg-blue-600 text-white py-2 px-4 rounded hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {loading ? 'Laden...' : 'Start Volgende Ronde'}
+                    </button>
+                  ) : (
+                    <button
+                      onClick={beeindigQuiz}
+                      disabled={loading}
+                      className="bg-red-600 text-white py-2 px-4 rounded hover:bg-red-700 disabled:opacity-50"
+                    >
+                      {loading ? 'Laden...' : 'Beëindig Quiz'}
+                    </button>
+                  )}
+                  
+                  <button
+                    onClick={() => setQuizStatus(prev => ({ ...prev, fase: 'setup', actief: false, ronde: 0, vraagIndex: 0 }))}
+                    className="bg-gray-600 text-white py-2 px-4 rounded hover:bg-gray-700"
+                  >
+                    Nieuwe Quiz Setup
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
