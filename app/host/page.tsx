@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import KwizzenLogo from '../components/KwizzenLogo'
 
 interface Speler {
   id: string
@@ -50,6 +51,8 @@ export default function HostPage() {
     fase: 'setup'
   })
   const [selectedCategorien, setSelectedCategorien] = useState<string[]>([])
+  const [hostSpeeltMee, setHostSpeeltMee] = useState<boolean>(false)
+  const [hostNaam, setHostNaam] = useState<string>('Host (Quizmaster)')
   const [loading, setLoading] = useState(false)
   const [volgendeVraagLoading, setVolgendeVraagLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -60,12 +63,12 @@ export default function HostPage() {
   const [activeVraag, setActiveVraag] = useState<number>(0)
   const [scoresLoading, setScoresLoading] = useState(false)
 
-  // Poll data elke 5 seconden
+  // Poll data elke 8 seconden
   useEffect(() => {
     const interval = setInterval(async () => {
       await fetchSpelers()
       await fetchQuizStatus()
-    }, 5000)
+    }, 8000)
 
     // Initial load
     fetchSpelers()
@@ -141,13 +144,24 @@ export default function HostPage() {
         body: JSON.stringify({
           actie: 'start',
           categorien: selectedCategorien,
-          rondes: quizStatus.totaalRondes
+          rondes: quizStatus.totaalRondes,
+          hostSpeeltMee: hostSpeeltMee,
+          hostNaam: hostNaam
         })
       })
 
       if (response.ok) {
         const data = await response.json()
         setQuizStatus(data)
+        
+        // Als host kiest om mee te spelen, stuur hem naar quiz pagina
+        if (hostSpeeltMee) {
+          localStorage.setItem('spelerNaam', hostNaam)
+          localStorage.setItem('spelerId', `HOST_${Date.now()}`)
+          localStorage.setItem('isHost', 'true')
+          // Open quiz pagina in nieuw tabblad
+          window.open('/quiz', '_blank')
+        }
       } else {
         const errorData = await response.json()
         setError(errorData.error || 'Fout bij starten quiz')
@@ -291,17 +305,25 @@ export default function HostPage() {
         
         {/* Header */}
         <div className="bg-white rounded-lg shadow p-6 mb-6">
-          <h1 className="text-3xl font-bold text-gray-800 mb-2">Quiz Host Panel</h1>
+          <div className="flex items-center gap-4 mb-2">
+            <KwizzenLogo size="md" showText={false} />
+            <h1 className="text-3xl font-bold" style={{ color: '#4A3D35' }}>Quiz Host Panel</h1>
+          </div>
           <div className="flex items-center gap-4">
             <span className={`px-3 py-1 rounded-full text-sm font-medium ${
               quizStatus.actief 
                 ? 'bg-green-100 text-green-800' 
-                : 'bg-gray-100 text-gray-800'
-            }`}>
+                : 'bg-gray-100'
+            }`} style={!quizStatus.actief ? { color: '#4A3D35' } : {}}>
               {quizStatus.actief ? 'Quiz Actief' : 'Quiz Inactief'}
             </span>
+            {hostSpeeltMee && (
+              <span className="px-3 py-1 rounded-full text-sm font-medium bg-blue-100 text-blue-800">
+                🎮 Host speelt mee
+              </span>
+            )}
             {quizStatus.actief && (
-              <span className="text-gray-600">
+              <span style={{ color: '#4A3D35' }}>
                 Ronde {quizStatus.ronde} van {quizStatus.totaalRondes} | 
                 Vraag {quizStatus.vraagIndex + 1} van 10 | 
                 Fase: {quizStatus.fase}
@@ -321,17 +343,17 @@ export default function HostPage() {
           {/* Spelers */}
           <div className="lg:col-span-1">
             <div className="bg-white rounded-lg shadow p-6">
-              <h2 className="text-xl font-semibold mb-4">
+              <h2 className="text-xl font-semibold mb-4" style={{ color: '#4A3D35' }}>
                 Geregistreerde Spelers ({spelers.length})
               </h2>
               <div className="space-y-2 max-h-96 overflow-y-auto">
                 {spelers.length === 0 ? (
-                  <p className="text-gray-500">Geen spelers geregistreerd</p>
+                  <p style={{ color: '#4A3D35' }}>Geen spelers geregistreerd</p>
                 ) : (
                   spelers.map(speler => (
                     <div key={speler.id} className="flex justify-between items-center p-2 bg-gray-50 rounded">
-                      <span className="font-medium">{speler.naam}</span>
-                      <span className="text-sm text-gray-500">
+                      <span className="font-medium" style={{ color: '#4A3D35' }}>{speler.naam}</span>
+                      <span className="text-sm" style={{ color: '#4A3D35' }}>
                         {new Date(speler.registratieTijd).toLocaleTimeString()}
                       </span>
                     </div>
@@ -347,10 +369,10 @@ export default function HostPage() {
             {/* Setup fase */}
             {quizStatus.fase === 'setup' && (
               <div className="bg-white rounded-lg shadow p-6">
-                <h2 className="text-xl font-semibold mb-4">Quiz Setup</h2>
+                <h2 className="text-xl font-semibold mb-4" style={{ color: '#4A3D35' }}>Quiz Setup</h2>
                 
                 <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium mb-2" style={{ color: '#4A3D35' }}>
                     Aantal Rondes
                   </label>
                   <select 
@@ -365,7 +387,7 @@ export default function HostPage() {
                 </div>
 
                 <div className="mb-6">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-sm font-medium mb-2" style={{ color: '#4A3D35' }}>
                     Selecteer Categorieën
                   </label>
                   <div className="grid grid-cols-2 gap-2">
@@ -383,7 +405,7 @@ export default function HostPage() {
                           }}
                           className="mr-3"
                         />
-                        <span className="text-gray-700">{categorie}</span>
+                        <span style={{ color: '#4A3D35' }}>{categorie}</span>
                       </label>
                     ))}
                   </div>
@@ -392,6 +414,60 @@ export default function HostPage() {
                       Geselecteerd: {selectedCategorien.join(', ')}
                     </div>
                   )}
+                </div>
+
+                {hostSpeeltMee && (
+                  <div className="mb-6">
+                    <label className="block text-sm font-medium mb-2" style={{ color: '#4A3D35' }}>
+                      Jouw naam als speler
+                    </label>
+                    <input
+                      type="text"
+                      value={hostNaam}
+                      onChange={(e) => setHostNaam(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      style={{ color: '#4A3D35' }}
+                      placeholder="Vul je naam in..."
+                      maxLength={50}
+                    />
+                    <p className="text-xs mt-1" style={{ color: '#4A3D35' }}>
+                      Deze naam wordt gebruikt in de ranglijst
+                    </p>
+                  </div>
+                )}
+
+                <div className="mb-6">
+                  <label className="block text-sm font-medium mb-2" style={{ color: '#4A3D35' }}>
+                    Host Participatie
+                  </label>
+                  <div className="space-y-2">
+                    <label className="flex items-center p-3 hover:bg-gray-50 rounded border cursor-pointer">
+                      <input
+                        type="radio"
+                        name="hostParticipatie"
+                        checked={!hostSpeeltMee}
+                        onChange={() => setHostSpeeltMee(false)}
+                        className="mr-3"
+                      />
+                      <div>
+                        <div className="font-medium" style={{ color: '#4A3D35' }}>Host alleen (Pubquiz stijl)</div>
+                        <div className="text-sm" style={{ color: '#4A3D35' }}>Je leest de vragen voor en beheert de quiz, maar speelt niet mee</div>
+                      </div>
+                    </label>
+                    <label className="flex items-center p-3 hover:bg-gray-50 rounded border cursor-pointer">
+                      <input
+                        type="radio"
+                        name="hostParticipatie"
+                        checked={hostSpeeltMee}
+                        onChange={() => setHostSpeeltMee(true)}
+                        className="mr-3"
+                      />
+                      <div>
+                        <div className="font-medium" style={{ color: '#4A3D35' }}>Host speelt ook mee</div>
+                        <div className="text-sm" style={{ color: '#4A3D35' }}>Je doet mee als medespeler en beheert tegelijk de quiz</div>
+                      </div>
+                    </label>
+                  </div>
                 </div>
 
                 <div className="space-y-3">
@@ -419,28 +495,28 @@ export default function HostPage() {
             {/* Quiz actief - Vraag fase */}
             {quizStatus.actief && quizStatus.fase === 'vraag' && (
               <div className="bg-white rounded-lg shadow p-6">
-                <h2 className="text-xl font-semibold mb-4">Quiz Besturing</h2>
+                <h2 className="text-xl font-semibold mb-4" style={{ color: '#4A3D35' }}>Quiz Besturing</h2>
                 
                 {/* Huidige Vraag */}
                 {quizStatus.huidigVraag && (
                   <div className="mb-6 p-6 bg-white border-2 border-blue-200 rounded-lg shadow-sm">
                     <div className="flex justify-between items-start mb-4">
-                      <h3 className="font-bold text-xl text-gray-900">Huidige Vraag</h3>
+                      <h3 className="font-bold text-xl" style={{ color: '#4A3D35' }}>Huidige Vraag</h3>
                       <div className="text-sm px-3 py-1 rounded-full badge-accent">
                         {quizStatus.huidigVraag.categorie} | {quizStatus.huidigVraag.type}
                       </div>
                     </div>
                     
                     <div className="mb-4 p-4 bg-gray-50 rounded-lg">
-                      <p className="text-lg font-medium text-gray-900 leading-relaxed">
+                      <p className="text-lg font-medium leading-relaxed" style={{ color: '#4A3D35' }}>
                         {quizStatus.huidigVraag.vraag}
                       </p>
                     </div>
                     
                     {quizStatus.huidigVraag.opties && (
                       <div className="mb-4 p-3 panel-accent rounded-lg">
-                        <p className="font-semibold text-gray-800 mb-2">Antwoordopties:</p>
-                        <p className="text-gray-700">{quizStatus.huidigVraag.opties}</p>
+                        <p className="font-semibold mb-2" style={{ color: '#4A3D35' }}>Antwoordopties:</p>
+                        <p style={{ color: '#4A3D35' }}>{quizStatus.huidigVraag.opties}</p>
                       </div>
                     )}
                     
@@ -455,6 +531,22 @@ export default function HostPage() {
 
                 {/* Control Buttons */}
                 <div className="flex flex-wrap gap-3">
+                  {/* Host Participatie Knop */}
+                  {hostSpeeltMee && (
+                    <button
+                      onClick={() => {
+                        // Sla host gegevens op in localStorage zodat quiz pagina weet dat het de host is
+                        localStorage.setItem('spelerNaam', hostNaam)
+                        localStorage.setItem('spelerId', `HOST_${Date.now()}`)
+                        localStorage.setItem('isHost', 'true')
+                        window.open('/quiz', '_blank')
+                      }}
+                      className="bg-blue-600 text-white py-2 px-4 rounded hover:bg-blue-700 transition-colors"
+                    >
+                      🎮 Speel Mee als Speler
+                    </button>
+                  )}
+                  
                   <button
                     onClick={volgendeVraag}
                     disabled={volgendeVraagLoading}
@@ -634,7 +726,7 @@ export default function HostPage() {
             {/* Ranglijst fase */}
             {quizStatus.fase === 'ranglijst' && (
               <div className="bg-white rounded-lg shadow p-6">
-                <h2 className="text-xl font-semibold mb-4">Ranglijst Ronde {quizStatus.ronde}</h2>
+                <h2 className="text-xl font-semibold mb-4" style={{ color: '#4A3D35' }}>Ranglijst Ronde {quizStatus.ronde}</h2>
                 
                 {scoresLoading ? (
                   <div className="flex items-center justify-center p-8">
@@ -643,11 +735,11 @@ export default function HostPage() {
                   </div>
                 ) : (
                   <div className="mb-6">
-                    <h3 className="text-lg font-semibold mb-4">Volledige Ranglijst</h3>
+                    <h3 className="text-lg font-semibold mb-4" style={{ color: '#4A3D35' }}>Volledige Ranglijst</h3>
                     <div className="space-y-3">
                       {scores.map((speler, index) => (
-                        <div key={speler.speler_id} className={`flex justify-between items-center p-4 rounded-lg border-2 ${
-                          index < 3 ? 'border-yellow-300 bg-yellow-50' : 'border-gray-200 bg-gray-50'
+                        <div key={speler.speler_id} className={`flex justify-between items-center p-4 rounded-lg border-2 shadow-sm ${
+                          index < 3 ? 'border-yellow-300 bg-yellow-50' : 'border-gray-200 bg-white'
                         }`}>
                           <div className="flex items-center space-x-4">
                             <div className={`w-10 h-10 rounded-full flex items-center justify-center text-lg font-bold ${
@@ -659,17 +751,17 @@ export default function HostPage() {
                               {index + 1}
                             </div>
                             <div>
-                              <div className="font-bold text-lg">{speler.naam}</div>
-                              <div className="text-sm text-gray-600">
+                              <div className="font-bold text-xl" style={{ color: '#4A3D35' }}>{speler.naam}</div>
+                              <div className="text-base font-medium" style={{ color: '#4A3D35' }}>
                                 {speler.aantalGoed} goed, {speler.aantalFout} fout
                               </div>
                             </div>
                           </div>
                           <div className="text-right">
-                            <div className="text-2xl font-bold text-blue-600">
+                            <div className="text-3xl font-bold" style={{ color: 'var(--accent)' }}>
                               {speler.scoreTotaal}
                             </div>
-                            <div className="text-sm text-gray-500">
+                            <div className="text-base font-medium" style={{ color: '#4A3D35' }}>
                               Ronde: {speler.scoreRonde}
                             </div>
                           </div>
@@ -679,12 +771,12 @@ export default function HostPage() {
                   </div>
                 )}
 
-                <div className="flex gap-3">
+                <div className="flex flex-wrap gap-3">
                   {quizStatus.ronde < quizStatus.totaalRondes ? (
                     <button
                       onClick={volgendeRonde}
                       disabled={loading}
-                      className="bg-blue-600 text-white py-2 px-4 rounded hover:bg-blue-700 disabled:opacity-50"
+                      className="btn-category text-white py-3 px-6 rounded-lg font-semibold hover:opacity-90 disabled:opacity-50"
                     >
                       {loading ? 'Laden...' : 'Start Volgende Ronde'}
                     </button>
@@ -692,7 +784,7 @@ export default function HostPage() {
                     <button
                       onClick={beeindigQuiz}
                       disabled={loading}
-                      className="bg-red-600 text-white py-2 px-4 rounded hover:bg-red-700 disabled:opacity-50"
+                      className="bg-red-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-red-700 disabled:opacity-50"
                     >
                       {loading ? 'Laden...' : 'Beëindig Quiz'}
                     </button>
@@ -700,7 +792,7 @@ export default function HostPage() {
                   
                   <button
                     onClick={() => setQuizStatus(prev => ({ ...prev, fase: 'setup', actief: false, ronde: 0, vraagIndex: 0 }))}
-                    className="bg-gray-600 text-white py-2 px-4 rounded hover:bg-gray-700"
+                    className="bg-gray-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-gray-700"
                   >
                     Nieuwe Quiz Setup
                   </button>

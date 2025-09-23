@@ -73,13 +73,13 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
-    const { actie, categorien, rondes } = body
+    const { actie, categorien, rondes, hostSpeeltMee, hostNaam } = body
     
     const sheets = await getSheets()
 
     switch (actie) {
       case 'start':
-        return await startQuiz(sheets, categorien || [], rondes || 1)
+        return await startQuiz(sheets, categorien || [], rondes || 1, hostSpeeltMee || false, hostNaam || 'Host (Quizmaster)')
       
       case 'volgende':
         return await volgendeVraag(sheets)
@@ -126,30 +126,50 @@ export async function POST(request: NextRequest) {
 }
 
 // Helper functies
-async function startQuiz(sheets: any, categorien: string[], rondes: number) {
+async function startQuiz(sheets: any, categorien: string[], rondes: number, hostSpeeltMee: boolean = false, hostNaam: string = 'Host (Quizmaster)') {
   try {
     console.log('Starting quiz with:', { categorien, rondes })
     
     const sessieId = `SESS${Date.now()}`
     const quizId = `QUIZ_${Date.now()}`;
 
-    // Clear alle registraties bij start nieuwe quiz
-    const clearTijd = new Date().toISOString()
-    await sheets.spreadsheets.values.append({
-      spreadsheetId: SPREADSHEET_ID,
-      range: 'logboek!A:F',
-      valueInputOption: 'RAW',
-      requestBody: {
-        values: [[
-          'CLEAR_ALL',      // speler_id
-          'CLEAR_ALL',      // sessie_id  
-          'CLEAR_001',      // vraag_id
-          clearTijd,        // datum
-          'Quiz gestart - registraties gewist', // gekozenAntwoord
-          0                 // isCorrect
-        ]]
+    // Note: Registraties worden niet gewist bij start, alleen bij beëindiging
+
+    // Auto-registreer host als speler als hostSpeeltMee true is
+    if (hostSpeeltMee) {
+      const hostSpelerId = `HOST_${Date.now()}`
+      // hostNaam wordt nu als parameter doorgegeven
+      
+      // Check of host al geregistreerd is
+      const existingHost = await sheets.spreadsheets.values.get({
+        spreadsheetId: SPREADSHEET_ID,
+        range: 'logboek!A:B',
+      })
+      
+      const hasExistingHost = existingHost.data.values?.some((row: any[]) => 
+        row[0] === hostSpelerId && row[1] === 'REGISTRATIE'
+      )
+      
+      if (!hasExistingHost) {
+        // Registreer host als speler
+        await sheets.spreadsheets.values.append({
+          spreadsheetId: SPREADSHEET_ID,
+          range: 'logboek!A:F',
+          valueInputOption: 'RAW',
+          requestBody: {
+            values: [[
+              hostSpelerId,
+              'REGISTRATIE',
+              'HOST_REG',
+              new Date().toISOString(),
+              hostNaam,
+              0
+            ]]
+          }
+        })
+        console.log('Host geregistreerd als speler:', hostNaam)
       }
-    })
+    }
 
     // Haal vragen op uit Google Sheets op basis van categorieën
     const rondeVragen = await selecteerVragenVoorRonde(categorien, 1)
@@ -278,6 +298,24 @@ async function updateStatus(sheets: any, updates: any) {
 }
 
 async function stopQuiz(sheets: any) {
+  // Clear alle registraties bij beëindiging quiz
+  const clearTijd = new Date().toISOString()
+  await sheets.spreadsheets.values.append({
+    spreadsheetId: SPREADSHEET_ID,
+    range: 'logboek!A:F',
+    valueInputOption: 'RAW',
+    requestBody: {
+      values: [[
+        'CLEAR_ALL',      // speler_id
+        'CLEAR_ALL',      // sessie_id  
+        'CLEAR_001',      // vraag_id
+        clearTijd,        // datum
+        'Quiz beëindigd - registraties gewist', // gekozenAntwoord
+        0                 // isCorrect
+      ]]
+    }
+  })
+
   await updateStatusSheet(sheets, {
     actief: false,
     ronde: 0,

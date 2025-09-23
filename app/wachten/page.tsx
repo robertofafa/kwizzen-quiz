@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import KwizzenLogo from '../components/KwizzenLogo'
+import SloganRotator from '../components/SloganRotator'
 
 interface QuizStatus {
   actief: boolean
@@ -33,11 +35,11 @@ export default function WachtenPage() {
     }
     setSpelerNaam(naam)
 
-    // Poll quiz status elke 2 seconden
+    // Poll quiz status elke 4 seconden
     const interval = setInterval(async () => {
       await checkQuizStatus()
       await checkAantalSpelers()
-    }, 2000)
+    }, 4000)
 
     // Initial check
     checkQuizStatus()
@@ -100,13 +102,11 @@ export default function WachtenPage() {
         
         {/* Header */}
         <div className="text-center mb-8">
-          <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4" style={{ background: 'color-mix(in srgb, var(--accent) 20%, white)' }}>
-            <svg className="w-8 h-8" style={{ color: 'var(--accent)' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
+          <div className="flex justify-center mb-4">
+            <KwizzenLogo size="lg" />
           </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">Wachten op Quiz</h1>
-          <p className="text-gray-600">
+          <h1 className="text-2xl font-bold mb-2" style={{ color: '#4A3D35' }}>Wachten op Quiz</h1>
+          <p style={{ color: '#4A3D35' }}>
             Hallo <strong>{spelerNaam}</strong>! Je bent succesvol geregistreerd.
           </p>
         </div>
@@ -114,7 +114,7 @@ export default function WachtenPage() {
         {/* Status Info */}
         <div className="space-y-4 mb-8">
           <div className="flex justify-between items-center p-4 bg-gray-50 rounded-lg">
-            <span className="font-medium text-gray-700">Quiz Status:</span>
+            <span className="font-medium" style={{ color: '#4A3D35' }}>Quiz Status:</span>
             <span className={`px-3 py-1 rounded-full text-sm font-medium ${
               quizStatus.actief 
                 ? 'bg-green-100 text-green-800' 
@@ -125,13 +125,13 @@ export default function WachtenPage() {
           </div>
 
           <div className="flex justify-between items-center p-4 bg-gray-50 rounded-lg">
-            <span className="font-medium text-gray-700">Geregistreerde spelers:</span>
+            <span className="font-medium" style={{ color: '#4A3D35' }}>Geregistreerde spelers:</span>
             <span className="text-lg font-bold text-blue-600">{aantalSpelers}</span>
           </div>
 
           {quizStatus.actief && (
             <div className="flex justify-between items-center p-4 panel-accent rounded-lg">
-              <span className="font-medium text-gray-700">Huidige ronde:</span>
+              <span className="font-medium" style={{ color: '#4A3D35' }}>Huidige ronde:</span>
               <span className="text-lg font-bold" style={{ color: 'var(--accent)' }}>
                 Ronde {quizStatus.ronde} - Vraag {quizStatus.vraagIndex + 1}
               </span>
@@ -150,8 +150,8 @@ export default function WachtenPage() {
                   <div className="w-2 h-2 rounded-full animate-bounce" style={{animationDelay: '300ms', background: 'var(--accent)'}}></div>
                 </div>
               </div>
-              <p className="text-gray-600 mb-2">De host zal de quiz binnenkort starten...</p>
-              <p className="text-sm text-gray-500">
+              <p className="mb-2" style={{ color: '#4A3D35' }}>De host zal de quiz binnenkort starten...</p>
+              <p className="text-sm" style={{ color: '#4A3D35' }}>
                 Deze pagina wordt automatisch bijgewerkt wanneer de quiz begint.
               </p>
             </div>
@@ -170,7 +170,7 @@ export default function WachtenPage() {
         {/* Acties */}
         <div className="space-y-3">
           <div className="text-center">
-            <p className="text-xs text-gray-500 mb-4">
+            <p className="text-xs mb-4" style={{ color: '#4A3D35' }}>
               Problemen met de verbinding? Probeer de pagina te verversen.
             </p>
           </div>
@@ -193,9 +193,12 @@ export default function WachtenPage() {
 
         {/* Footer info */}
         <div className="mt-8 pt-6 border-t border-gray-200">
-          <div className="text-center text-xs text-gray-500">
+          <div className="text-center text-xs" style={{ color: '#4A3D35' }}>
             <p>Automatische updates elke 2 seconden</p>
             <p className="mt-1">Sluit deze pagina niet af tijdens de quiz</p>
+          </div>
+          <div className="mt-4">
+            <SloganRotator interval={5000} />
           </div>
         </div>
       </div>

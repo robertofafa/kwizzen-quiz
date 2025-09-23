@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import KwizzenLogo from '../components/KwizzenLogo'
+import SloganRotator from '../components/SloganRotator'
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd'
 
 interface Vraag {
@@ -79,6 +81,7 @@ export default function QuizPage() {
   const [rondeDetails, setRondeDetails] = useState<RondeDetails[]>([])
   const [activeVraag, setActiveVraag] = useState<number>(0)
   const [scoresLoading, setScoresLoading] = useState(false)
+  const [isHost, setIsHost] = useState(false)
   
   // Drag & Drop states
   const [volgordeItems, setVolgordeItems] = useState<DragItem[]>([])
@@ -91,6 +94,7 @@ export default function QuizPage() {
     // Check of speler is ingelogd
     const naam = localStorage.getItem('spelerNaam')
     const id = localStorage.getItem('spelerId')
+    const hostFlag = localStorage.getItem('isHost')
     
     if (!naam || !id) {
       router.push('/registreer')
@@ -99,11 +103,12 @@ export default function QuizPage() {
     
     setSpelerNaam(naam)
     setSpelerId(id)
+    setIsHost(hostFlag === 'true')
 
-    // Poll quiz status elke 3 seconden
+    // Poll quiz status elke 5 seconden
     const interval = setInterval(() => {
       checkQuizStatus()
-    }, 3000)
+    }, 5000)
 
     // Initial check
     checkQuizStatus()
@@ -247,9 +252,10 @@ export default function QuizPage() {
     
     setVolgordeItems(items)
     
-    // Update antwoord - gebruik de originele letter van elk item
-    const originalOrder = parseOpties(quizStatus.huidigVraag?.opties || '')
-    const antwoord = items.map(item => {
+    // Update antwoord - gebruik de huidige volgorde van items
+    const antwoord = items.map((item, index) => {
+      // Vind de originele letter van het item
+      const originalOrder = parseOpties(quizStatus.huidigVraag?.opties || '')
       const originalIndex = originalOrder.findIndex(orig => orig === item.content)
       return String.fromCharCode(65 + originalIndex) // A, B, C, D gebaseerd op originele positie
     }).join(', ')
@@ -286,11 +292,11 @@ export default function QuizPage() {
       setAvailableRightItems(newAvailable)
       setCombinatieMatches(updatedCombos)
       
-      // Update antwoord
+      // Update antwoord - gebruik Excel formaat
       const antwoord = updatedCombos
-        .map(item => `${item.left} - ${item.right}`)
-        .filter(match => match.includes(' - ') && !match.endsWith(' - '))
-        .join('; ')
+        .map(item => `${item.left}|${item.right}`)
+        .filter(match => match.includes('|') && !match.endsWith('|'))
+        .join(';')
       setGekozenAntwoord(antwoord)
       
     } else if (source.droppableId.startsWith('combo-') && destination.droppableId === 'available-right') {
@@ -310,11 +316,11 @@ export default function QuizPage() {
       setCombinatieMatches(updatedCombos)
       setAvailableRightItems(newAvailable)
       
-      // Update antwoord
+      // Update antwoord - gebruik Excel formaat
       const antwoord = updatedCombos
-        .map(item => `${item.left} - ${item.right}`)
-        .filter(match => match.includes(' - ') && !match.endsWith(' - '))
-        .join('; ')
+        .map(item => `${item.left}|${item.right}`)
+        .filter(match => match.includes('|') && !match.endsWith('|'))
+        .join(';')
       setGekozenAntwoord(antwoord)
     }
   }
@@ -428,6 +434,41 @@ export default function QuizPage() {
     return 'var(--accent)'
   }
 
+  // Host control functies
+  const volgendeVraag = async () => {
+    try {
+      const response = await fetch('/api/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actie: 'volgende' })
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        setQuizStatus(data)
+      }
+    } catch (error) {
+      console.error('Fout bij volgende vraag:', error)
+    }
+  }
+
+  const stopQuiz = async () => {
+    try {
+      const response = await fetch('/api/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actie: 'stop' })
+      })
+      
+      if (response.ok) {
+        // Redirect naar host pagina
+        window.location.href = '/host'
+      }
+    } catch (error) {
+      console.error('Fout bij stoppen quiz:', error)
+    }
+  }
+
   const renderVraagType = () => {
     if (!quizStatus.huidigVraag) return null
 
@@ -450,10 +491,10 @@ export default function QuizPage() {
                   gekozenAntwoord === optie ? 'selected' : ''
                 } ${antwoordVerstuurd ? 'opacity-60 cursor-not-allowed' : ''}`}
               >
-                <span className="font-medium text-sm mr-3">
+                <span className="font-medium text-sm mr-3" style={{ color: '#4A3D35' }}>
                   {String.fromCharCode(65 + index)}.
                 </span>
-                <span className="font-medium">
+                <span className="font-medium" style={{ color: '#4A3D35' }}>
                   {optie}
                 </span>
               </button>
@@ -472,7 +513,7 @@ export default function QuizPage() {
                 gekozenAntwoord === 'Waar' ? 'selected' : ''
               } ${antwoordVerstuurd ? 'opacity-60 cursor-not-allowed' : ''}`}
             >
-              <span className="font-medium text-lg">✓ Waar</span>
+              <span className="font-medium text-lg" style={{ color: '#4A3D35' }}>✓ Waar</span>
             </button>
             
             <button
@@ -482,16 +523,17 @@ export default function QuizPage() {
                 gekozenAntwoord === 'Niet waar' ? 'selected' : ''
               } ${antwoordVerstuurd ? 'opacity-60 cursor-not-allowed' : ''}`}
             >
-              <span className="font-medium text-lg">✗ Niet waar</span>
+              <span className="font-medium text-lg" style={{ color: '#4A3D35' }}>✗ Niet waar</span>
             </button>
           </div>
         )
 
       case 'Benaderingsvraag':
+      case 'Benadering':
         return (
           <div className="space-y-4">
             <div className="text-sm panel-accent p-3 rounded">
-              <span className="font-medium">💡 Schattingsvraag:</span> Geef je beste schatting. Het dichtstbijzijnde antwoord wint punten!
+              <span className="font-medium" style={{ color: '#4A3D35' }}>💡 Schattingsvraag:</span> <span style={{ color: '#4A3D35' }}>Geef je beste schatting. Het dichtstbijzijnde antwoord wint punten!</span>
             </div>
             <input
               type="number"
@@ -499,7 +541,11 @@ export default function QuizPage() {
               onChange={(e) => !antwoordVerstuurd && setGekozenAntwoord(e.target.value)}
               disabled={antwoordVerstuurd}
               placeholder="Vul je schatting in..."
-              className="w-full p-4 text-lg border-2 border-gray-200 rounded-lg focus:outline-none disabled:bg-gray-100 disabled:text-gray-700"
+              className="w-full p-4 text-lg border-2 rounded-lg focus:outline-none disabled:bg-gray-100 disabled:text-gray-700"
+              style={{ 
+                borderColor: 'var(--category-color)',
+                color: '#4A3D35'
+              }}
             />
           </div>
         )
@@ -519,7 +565,7 @@ export default function QuizPage() {
           <DragDropContext onDragEnd={onVolgordeeDragEnd}>
             <div className="space-y-4">
               <div className="text-sm panel-accent p-3 rounded">
-                <span className="font-medium">📝 Volgorde vraag:</span> Sleep de items in de juiste volgorde
+                <span className="font-medium" style={{ color: '#4A3D35' }}>📝 Volgorde vraag:</span> <span style={{ color: '#4A3D35' }}>Sleep de items in de juiste volgorde</span>
               </div>
               
               <Droppable droppableId="volgorde-list" isDropDisabled={antwoordVerstuurd}>
@@ -548,7 +594,7 @@ export default function QuizPage() {
                             } ${antwoordVerstuurd ? 'opacity-60' : 'hover:border-blue-300 cursor-move'}`}
                           >
                             <div className="flex items-center">
-                              <span className="font-bold text-gray-600 mr-3 text-lg">
+                              <span className="font-bold mr-3 text-lg" style={{ color: '#4A3D35' }}>
                                 {(() => {
                                   // Toon de originele letter van dit item
                                   const originalOrder = parseOpties(quizStatus.huidigVraag?.opties || '')
@@ -556,7 +602,7 @@ export default function QuizPage() {
                                   return String.fromCharCode(65 + originalIndex)
                                 })()}.
                               </span>
-                              <span className="font-medium text-gray-900">{item.content}</span>
+                              <span className="font-medium" style={{ color: '#4A3D35' }}>{item.content}</span>
                               {!antwoordVerstuurd && (
                                 <span className="ml-auto text-gray-400">⋮⋮</span>
                               )}
@@ -572,7 +618,7 @@ export default function QuizPage() {
               
               {gekozenAntwoord && (
                 <div className="text-sm p-3 rounded border-l-4" style={{ borderLeftColor: 'var(--category-color)' }}>
-                  <span className="font-medium">Jouw volgorde:</span> {gekozenAntwoord}
+                  <span className="font-medium" style={{ color: '#4A3D35' }}>Jouw volgorde:</span> <span style={{ color: '#4A3D35' }}>{gekozenAntwoord}</span>
                 </div>
               )}
             </div>
@@ -584,16 +630,16 @@ export default function QuizPage() {
           <DragDropContext onDragEnd={onCombinatieDragEnd}>
             <div className="space-y-4">
               <div className="text-sm panel-accent p-3 rounded">
-                <span className="font-medium">🔗 Combinatie vraag:</span> Sleep de juiste koppeling tussen items
+                <span className="font-medium" style={{ color: '#4A3D35' }}>🔗 Combinatie vraag:</span> <span style={{ color: '#4A3D35' }}>Sleep de juiste koppeling tussen items</span>
               </div>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* Left side - items to match */}
                 <div className="space-y-3">
-                  <h4 className="font-medium text-gray-700">Items om te koppelen:</h4>
+                  <h4 className="font-medium" style={{ color: '#4A3D35' }}>Items om te koppelen:</h4>
                   {combinatieMatches.map((combo, index) => (
                     <div key={combo.id} className="bg-gray-50 rounded-lg p-3 border-2 border-gray-200">
-                      <div className="font-medium text-gray-900 mb-2">{combo.left}</div>
+                      <div className="font-medium mb-2" style={{ color: '#4A3D35' }}>{combo.left}</div>
                       <Droppable droppableId={`combo-${index}`} isDropDisabled={antwoordVerstuurd}>
                         {(provided, snapshot) => (
                           <div
@@ -626,7 +672,7 @@ export default function QuizPage() {
                                 )}
                               </Draggable>
                             ) : (
-                              <div className="text-gray-400 text-center py-2">
+                              <div className="text-center py-2" style={{ color: '#4A3D35' }}>
                                 Sleep hier...
                               </div>
                             )}
@@ -640,7 +686,7 @@ export default function QuizPage() {
                 
                 {/* Right side - available items */}
                 <div className="space-y-3">
-                  <h4 className="font-medium text-gray-700">Beschikbare opties:</h4>
+                  <h4 className="font-medium" style={{ color: '#4A3D35' }}>Beschikbare opties:</h4>
                   <Droppable droppableId="available-right" isDropDisabled={antwoordVerstuurd}>
                     {(provided, snapshot) => (
                       <div
@@ -666,7 +712,7 @@ export default function QuizPage() {
                                   snapshot.isDragging ? 'border-blue-500 shadow-lg' : 'border-gray-200'
                                 } ${antwoordVerstuurd ? 'opacity-60' : 'hover:border-blue-300 cursor-move'}`}
                               >
-                                <span className="font-medium text-gray-900">{item.content}</span>
+                                <span className="font-medium" style={{ color: '#4A3D35' }}>{item.content}</span>
                               </div>
                             )}
                           </Draggable>
@@ -679,8 +725,8 @@ export default function QuizPage() {
               </div>
               
               {gekozenAntwoord && (
-                <div className="text-sm text-gray-600 bg-green-50 p-3 rounded border-l-4 border-green-400">
-                  <span className="font-medium">Jouw combinaties:</span> {gekozenAntwoord}
+                <div className="text-sm bg-green-50 p-3 rounded border-l-4 border-green-400">
+                  <span className="font-medium" style={{ color: '#4A3D35' }}>Jouw combinaties:</span> <span style={{ color: '#4A3D35' }}>{gekozenAntwoord}</span>
                 </div>
               )}
             </div>
@@ -708,9 +754,12 @@ export default function QuizPage() {
     return (
       <div className="min-h-screen p-4" style={{ background: 'var(--background)', color: 'var(--foreground)' }}>
         <div className="max-w-4xl mx-auto">
-          <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
-            <h1 className="text-2xl font-bold text-gray-900 mb-4">Ronde {quizStatus.ronde} Samenvatting</h1>
-            <p className="text-gray-600 mb-4">Hallo {spelerNaam}! Bekijk de resultaten van deze ronde.</p>
+          <div className={`rounded-lg shadow-lg p-6 mb-6 ${isHost ? 'bg-blue-50 border-2 border-blue-200' : 'bg-white'}`}>
+            <div className="flex items-center gap-4 mb-4">
+              <KwizzenLogo size="md" showText={false} />
+              <h1 className="text-2xl font-bold" style={{ color: '#4A3D35' }}>Ronde {quizStatus.ronde} Samenvatting</h1>
+            </div>
+            <p className="mb-4" style={{ color: '#4A3D35' }}>Hallo {spelerNaam}! Bekijk de resultaten van deze ronde.</p>
             
             {scoresLoading ? (
               <div className="flex items-center justify-center p-8">
@@ -721,12 +770,12 @@ export default function QuizPage() {
               <>
                 {/* Top 5 Scores */}
                 <div className="mb-6">
-                  <h3 className="text-lg font-semibold mb-3">Top 5 van deze ronde</h3>
-                  <div className="space-y-2">
+                  <h3 className="text-lg font-semibold mb-3" style={{ color: '#4A3D35' }}>Top 5 van deze ronde</h3>
+                  <div className="space-y-3">
                     {scores.slice(0, 5).map((speler, index) => (
-                      <div key={speler.speler_id} className="flex justify-between items-center p-3 bg-gray-50 rounded">
-                        <div className="flex items-center space-x-3">
-                          <span className={`w-6 h-6 rounded-full flex items-center justify-center text-sm font-bold ${
+                      <div key={speler.speler_id} className="flex justify-between items-center p-4 bg-white border-2 border-gray-200 rounded-lg shadow-sm">
+                        <div className="flex items-center space-x-4">
+                          <span className={`w-8 h-8 rounded-full flex items-center justify-center text-lg font-bold ${
                             index === 0 ? 'bg-yellow-400 text-white' :
                             index === 1 ? 'bg-gray-400 text-white' :
                             index === 2 ? 'bg-orange-400 text-white' :
@@ -734,16 +783,18 @@ export default function QuizPage() {
                           }`}>
                             {index + 1}
                           </span>
-                          <span className="font-medium">{speler.naam}</span>
-                          {speler.naam === spelerNaam && (
-                            <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded">Jij</span>
-                          )}
+                          <div>
+                            <div className="font-bold text-lg" style={{ color: '#4A3D35' }}>{speler.naam}</div>
+                            {speler.naam === spelerNaam && (
+                              <span className="text-xs px-2 py-1 rounded" style={{ background: 'var(--accent)', color: 'var(--foreground)' }}>Jij</span>
+                            )}
+                          </div>
                         </div>
                         <div className="text-right">
-                          <div className="font-bold text-green-600">
+                          <div className="font-bold text-xl" style={{ color: 'var(--accent)' }}>
                             {speler.scoreRonde} punt{speler.scoreRonde !== 1 ? 'en' : ''}
                           </div>
-                          <div className="text-sm text-gray-500">
+                          <div className="text-base font-medium" style={{ color: '#4A3D35' }}>
                             Totaal: {speler.scoreTotaal}
                           </div>
                         </div>
@@ -755,7 +806,7 @@ export default function QuizPage() {
                 {/* Vragen Details */}
                 {rondeDetails.length > 0 && (
                   <div className="mb-6">
-                    <h3 className="text-lg font-semibold mb-3">Vragen en Antwoorden</h3>
+                    <h3 className="text-lg font-semibold mb-3" style={{ color: '#4A3D35' }}>Vragen en Antwoorden</h3>
                     
                     {/* Vraag Selector */}
                     <div className="flex flex-wrap gap-2 mb-4">
@@ -765,9 +816,10 @@ export default function QuizPage() {
                           onClick={() => setActiveVraag(index)}
                           className={`px-3 py-1 rounded-lg text-sm font-medium transition-colors ${
                             activeVraag === index
-                              ? 'bg-blue-600 text-white'
-                              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                              ? 'text-white'
+                              : 'bg-gray-100 hover:bg-gray-200'
                           }`}
+                          style={activeVraag === index ? { background: 'var(--accent)' } : { color: '#4A3D35' }}
                         >
                           Vraag {index + 1}
                         </button>
@@ -777,26 +829,32 @@ export default function QuizPage() {
                     {/* Actieve Vraag Details */}
                     {rondeDetails[activeVraag] && (
                       <div className="space-y-4">
-                        <div className="p-4 bg-blue-50 rounded-lg border-l-4 border-blue-400">
-                          <h4 className="font-semibold text-blue-900 mb-2">
+                        <div className="p-4 rounded-lg border-l-4 panel-accent bg-white">
+                          <h4 className="font-semibold mb-2 text-lg" style={{ color: '#4A3D35' }}>
                             Vraag {activeVraag + 1}
                           </h4>
-                          <p className="text-blue-800 mb-3">
+                          <p className="mb-3 text-base leading-relaxed" style={{ color: '#4A3D35' }}>
                             {rondeDetails[activeVraag].vraag}
                           </p>
-                          <div className="bg-white p-3 rounded border">
-                            <span className="text-sm font-medium text-gray-600">Correct antwoord: </span>
-                            <span className="font-bold text-green-600">
-                              {rondeDetails[activeVraag].correct_antwoord}
-                            </span>
-                          </div>
+                          {!isHost && (
+                            <div className="bg-gray-50 p-3 rounded border border-gray-200">
+                              <span className="text-sm font-medium" style={{ color: '#4A3D35' }}>Correct antwoord: </span>
+                              <span className="font-bold text-lg" style={{ color: 'var(--accent)' }}>
+                                {rondeDetails[activeVraag].correct_antwoord}
+                              </span>
+                            </div>
+                          )}
                         </div>
 
-                        {/* Dichtsbij winnaars (Benaderingsvraag, ties toegestaan) */}
+                        {/* Dichtsbij winnaars (alleen voor Benaderingsvragen) */}
                         {(() => {
                           const antwoorden = rondeDetails[activeVraag].spelerAntwoorden || []
                           const winners = antwoorden.filter(a => a.isCorrect)
-                          if (winners.length >= 1) {
+                          const isBenaderingsvraag = quizStatus.huidigVraag?.type === 'Benaderingsvraag' || 
+                                                   quizStatus.huidigVraag?.type === 'Benadering'
+                          
+                          // Alleen tonen voor benaderingsvragen
+                          if (isBenaderingsvraag && winners.length >= 1) {
                             const youWin = winners.some(w => w.naam === spelerNaam)
                             return (
                               <div className={`p-4 rounded-lg border ${youWin ? 'bg-green-50 border-green-300' : 'bg-purple-50 border-purple-300'}`}>
@@ -827,15 +885,15 @@ export default function QuizPage() {
                         {/* Jouw Antwoord */}
                         {rondeDetails[activeVraag].spelerAntwoorden.find(a => a.naam === spelerNaam) && (
                           <div className="p-4 bg-yellow-50 rounded-lg border-l-4 border-yellow-400">
-                            <h5 className="font-medium text-yellow-800 mb-2">Jouw antwoord:</h5>
+                            <h5 className="font-semibold mb-2 text-base" style={{ color: '#4A3D35' }}>Jouw antwoord:</h5>
                             {(() => {
                               const mijnAntwoord = rondeDetails[activeVraag].spelerAntwoorden.find(a => a.naam === spelerNaam)
                               return (
-                                <div className={`flex items-center space-x-2 ${
+                                <div className={`flex items-center space-x-3 ${
                                   mijnAntwoord?.isCorrect ? 'text-green-700' : 'text-red-700'
                                 }`}>
-                                  <span className="font-medium">{mijnAntwoord?.gekozenAntwoord}</span>
-                                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold ${
+                                  <span className="font-medium text-lg">{mijnAntwoord?.gekozenAntwoord}</span>
+                                  <span className={`w-6 h-6 rounded-full flex items-center justify-center text-sm font-bold ${
                                     mijnAntwoord?.isCorrect
                                       ? 'bg-green-500 text-white'
                                       : 'bg-red-500 text-white'
@@ -864,9 +922,12 @@ export default function QuizPage() {
     return (
       <div className="min-h-screen p-4" style={{ background: 'var(--background)', color: 'var(--foreground)' }}>
         <div className="max-w-4xl mx-auto">
-          <div className="bg-white rounded-lg shadow-lg p-6">
-            <h1 className="text-2xl font-bold text-gray-900 mb-4">Ranglijst Ronde {quizStatus.ronde}</h1>
-            <p className="text-gray-600 mb-6">Hallo {spelerNaam}! Hier is de volledige ranglijst.</p>
+          <div className={`rounded-lg shadow-lg p-6 ${isHost ? 'bg-blue-50 border-2 border-blue-200' : 'bg-white'}`}>
+            <div className="flex items-center gap-4 mb-4">
+              <KwizzenLogo size="md" showText={false} />
+              <h1 className="text-2xl font-bold" style={{ color: '#4A3D35' }}>Ranglijst Ronde {quizStatus.ronde}</h1>
+            </div>
+            <p className="mb-6" style={{ color: '#4A3D35' }}>Hallo {spelerNaam}! Hier is de volledige ranglijst.</p>
             
             {scoresLoading ? (
               <div className="flex items-center justify-center p-8">
@@ -876,12 +937,12 @@ export default function QuizPage() {
             ) : (
               <div className="space-y-3">
                 {scores.map((speler, index) => (
-                  <div key={speler.speler_id} className={`flex justify-between items-center p-4 rounded-lg border-2 ${
+                  <div key={speler.speler_id} className={`flex justify-between items-center p-4 rounded-lg border-2 shadow-sm ${
                     speler.naam === spelerNaam 
                       ? 'border-blue-400 bg-blue-50' 
                       : index < 3 
                       ? 'border-yellow-300 bg-yellow-50' 
-                      : 'border-gray-200 bg-gray-50'
+                      : 'border-gray-200 bg-white'
                   }`}>
                     <div className="flex items-center space-x-4">
                       <div className={`w-10 h-10 rounded-full flex items-center justify-center text-lg font-bold ${
@@ -893,27 +954,48 @@ export default function QuizPage() {
                         {index + 1}
                       </div>
                       <div>
-                        <div className="font-bold text-lg flex items-center space-x-2">
-                          <span>{speler.naam}</span>
+                        <div className="font-bold text-xl flex items-center space-x-2">
+                          <span style={{ color: '#4A3D35' }}>{speler.naam}</span>
                           {speler.naam === spelerNaam && (
-                            <span className="text-sm bg-blue-100 text-blue-800 px-2 py-1 rounded">Jij</span>
+                            <span className="text-sm px-2 py-1 rounded" style={{ background: 'var(--accent)', color: 'var(--foreground)' }}>Jij</span>
                           )}
                         </div>
-                        <div className="text-sm text-gray-600">
+                        <div className="text-base font-medium" style={{ color: '#4A3D35' }}>
                           {speler.aantalGoed} goed, {speler.aantalFout} fout
                         </div>
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-2xl font-bold text-blue-600">
+                      <div className="text-3xl font-bold" style={{ color: 'var(--accent)' }}>
                         {speler.scoreTotaal}
                       </div>
-                      <div className="text-sm text-gray-500">
+                      <div className="text-base font-medium" style={{ color: '#4A3D35' }}>
                         Ronde: {speler.scoreRonde}
                       </div>
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {/* Host Controls */}
+            {isHost && (
+              <div className="mt-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
+                <h3 className="text-lg font-semibold mb-3" style={{ color: '#4A3D35' }}>Host Controls</h3>
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    onClick={volgendeVraag}
+                    className="btn-category text-white py-2 px-4 rounded"
+                  >
+                    Volgende Vraag
+                  </button>
+                  <button
+                    onClick={stopQuiz}
+                    className="bg-red-600 text-white py-2 px-4 rounded hover:bg-red-700 transition-colors"
+                  >
+                    Stop Quiz
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -961,10 +1043,18 @@ export default function QuizPage() {
         {/* Header */}
         <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
           <div className="flex justify-between items-center mb-4">
-            <h1 className="text-2xl font-bold text-gray-900">Quiz Vraag</h1>
+            <div className="flex items-center gap-4">
+              <KwizzenLogo size="sm" showText={false} />
+              <h1 className="text-2xl font-bold" style={{ color: '#4A3D35' }}>Quiz Vraag</h1>
+            </div>
             <div className="text-right">
-              <div className="text-sm text-gray-500">Hallo {spelerNaam}</div>
-              <div className="font-medium text-gray-700">
+              <div className="text-sm" style={{ color: '#4A3D35' }}>Hallo {spelerNaam}</div>
+              {isHost && (
+                <div className="text-xs px-2 py-1 rounded mb-1" style={{ background: 'var(--accent)', color: 'var(--foreground)' }}>
+                  🎮 Host
+                </div>
+              )}
+              <div className="font-medium" style={{ color: '#4A3D35' }}>
                 Ronde {quizStatus.ronde} - Vraag {quizStatus.vraagIndex + 1} van 10
               </div>
             </div>
@@ -974,7 +1064,7 @@ export default function QuizPage() {
             <span className="px-2 py-1 rounded badge-accent">
               {quizStatus.huidigVraag.categorie}
             </span>
-            <span className="px-2 py-1 bg-gray-100 text-gray-800 rounded">
+            <span className="px-2 py-1 bg-gray-100 rounded" style={{ color: '#4A3D35' }}>
               {quizStatus.huidigVraag.type}
             </span>
           </div>
@@ -982,7 +1072,7 @@ export default function QuizPage() {
 
         {/* Vraag */}
         <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-6 leading-relaxed">
+          <h2 className="text-xl font-semibold mb-6 leading-relaxed" style={{ color: '#4A3D35' }}>
             {quizStatus.huidigVraag.vraag}
           </h2>
 
@@ -1020,9 +1110,33 @@ export default function QuizPage() {
           </div>
         )}
 
+        {/* Host Controls */}
+        {isHost && (
+          <div className="mt-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
+            <h3 className="text-lg font-semibold mb-3" style={{ color: '#4A3D35' }}>Host Controls</h3>
+            <div className="flex flex-wrap gap-3">
+              <button
+                onClick={volgendeVraag}
+                className="btn-category text-white py-2 px-4 rounded"
+              >
+                Volgende Vraag
+              </button>
+              <button
+                onClick={stopQuiz}
+                className="bg-red-600 text-white py-2 px-4 rounded hover:bg-red-700 transition-colors"
+              >
+                Stop Quiz
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Footer */}
-        <div className="mt-8 text-center text-sm text-gray-500">
+        <div className="mt-8 text-center text-sm" style={{ color: '#4A3D35' }}>
           <p>Wacht op host actie voor volgende vraag</p>
+          <div className="mt-4">
+            <SloganRotator interval={4000} />
+          </div>
         </div>
       </div>
     </div>

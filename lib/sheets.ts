@@ -1,6 +1,6 @@
 import { google } from "googleapis";
 
-export const SPREADSHEET_ID = process.env.SPREADSHEET_ID || "1CSplGC-iNJ93Bv5dx3Wrqk_JsvE8sjgrYVYzBmbkIoQ";
+export const SPREADSHEET_ID = process.env.SPREADSHEET_ID || "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms";
 
 export async function getSheets() {
   // Verwacht volledige service account JSON in één env var GOOGLE_CREDENTIALS

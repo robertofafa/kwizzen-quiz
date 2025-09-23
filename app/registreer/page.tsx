@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import KwizzenLogo from '../components/KwizzenLogo'
 
 export default function RegistreerPage() {
   const [naam, setNaam] = useState('')
@@ -62,12 +63,12 @@ export default function RegistreerPage() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
               </svg>
             </div>
-            <h1 className="text-2xl font-bold text-gray-900 mb-2">Registratie Voltooid!</h1>
-            <p className="text-gray-600">
+            <h1 className="text-2xl font-bold mb-2" style={{ color: '#4A3D35' }}>Registratie Voltooid!</h1>
+            <p style={{ color: '#4A3D35' }}>
               Welkom <strong>{naam}</strong>! Je bent succesvol geregistreerd voor de quiz.
             </p>
           </div>
-          <div className="text-sm text-gray-500">
+          <div className="text-sm" style={{ color: '#4A3D35' }}>
             Je wordt automatisch doorgestuurd naar de wachtpagina...
           </div>
         </div>
@@ -79,8 +80,11 @@ export default function RegistreerPage() {
     <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--background)', color: 'var(--foreground)', ['--category-color' as any]: 'var(--accent)' }}>
       <div className="max-w-md w-full bg-white rounded-lg shadow-lg p-8">
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Quiz Registratie</h1>
-          <p className="text-gray-600">
+          <div className="flex justify-center mb-4">
+            <KwizzenLogo size="lg" />
+          </div>
+          <h1 className="text-3xl font-bold mb-2" style={{ color: '#4A3D35' }}>Quiz Registratie</h1>
+          <p style={{ color: '#4A3D35' }}>
             Meld je aan om deel te nemen aan de quiz
           </p>
         </div>
@@ -93,7 +97,7 @@ export default function RegistreerPage() {
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div>
-            <label htmlFor="naam" className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="naam" className="block text-sm font-medium mb-2" style={{ color: '#4A3D35' }}>
               Je naam
             </label>
             <input
@@ -102,11 +106,12 @@ export default function RegistreerPage() {
               value={naam}
               onChange={(e) => setNaam(e.target.value)}
               className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              style={{ color: '#4A3D35' }}
               placeholder="Vul je naam in..."
               maxLength={50}
               disabled={loading}
             />
-            <p className="mt-2 text-xs text-gray-500">
+            <p className="mt-2 text-xs" style={{ color: '#4A3D35' }}>
               Deze naam wordt gebruikt tijdens de quiz en op het scorebord
             </p>
           </div>
@@ -129,7 +134,7 @@ export default function RegistreerPage() {
 
         <div className="mt-8 pt-6 border-t border-gray-200">
           <div className="text-center">
-            <p className="text-sm text-gray-500 mb-2">Ben je de quiz host?</p>
+            <p className="text-sm mb-2" style={{ color: '#4A3D35' }}>Ben je de quiz host?</p>
             <button
               onClick={() => router.push('/host')}
               className="font-medium text-sm" style={{ color: 'var(--accent)' }}
