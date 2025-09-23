@@ -123,6 +123,7 @@ export default function QuizPage() {
     }
   }, [quizStatus.fase, quizStatus.ronde])
 
+
   // Reset antwoord zodra er een nieuwe vraag geladen wordt
   useEffect(() => {
     if (quizStatus.huidigVraag?.id) {
@@ -330,6 +331,16 @@ export default function QuizPage() {
       const response = await fetch('/api/status')
       if (response.ok) {
         const status = await response.json()
+        
+        // Prevent jumping between summary/leaderboard phases
+        if ((quizStatus.fase === 'ronde-samenvatting' || quizStatus.fase === 'ranglijst') &&
+            (status.fase === 'ronde-samenvatting' || status.fase === 'ranglijst')) {
+          // Only update if it's a different phase or ronde
+          if (status.fase !== quizStatus.fase || status.ronde !== quizStatus.ronde) {
+            setQuizStatus(status)
+          }
+          return
+        }
         
         if (status.huidigVraag) {
           setLastVraagId(status.huidigVraag.id)

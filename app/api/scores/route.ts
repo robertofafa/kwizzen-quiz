@@ -149,9 +149,10 @@ export async function GET(req: NextRequest) {
 
       // Verzamel details voor de ronde als gevraagd
       if (details) {
-        if (!rondeVragen.has(vraag_id)) {
+        const rondeVraagKey = `${rondeNummer}:${vraag_id}`;
+        if (!rondeVragen.has(rondeVraagKey)) {
           const vraagDataLocal = vragenMap.get(vraag_id);
-          rondeVragen.set(vraag_id, {
+          rondeVragen.set(rondeVraagKey, {
             vraag_id,
             vraag: vraagDataLocal?.vraag || "Onbekende vraag",
             correct_antwoord: vraagDataLocal?.correct_antwoord || "Onbekend",
@@ -159,7 +160,7 @@ export async function GET(req: NextRequest) {
           });
         }
 
-        const rondeVraag = rondeVragen.get(vraag_id)!;
+        const rondeVraag = rondeVragen.get(rondeVraagKey)!;
         rondeVraag.spelerAntwoorden.push({
           speler_id,
           naam,

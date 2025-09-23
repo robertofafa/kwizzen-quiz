@@ -17,8 +17,8 @@ export default function Home() {
         {/* Hero */}
         <section className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center mb-10">
           <div>
-            <h1 className="text-4xl font-extrabold tracking-tight mb-4" style={{ color: '#4A3D35' }}>Speel een interactieve quiz met je groep</h1>
-            <p className="leading-relaxed mb-6" style={{ color: '#4A3D35' }}>
+            <h1 className="text-4xl font-extrabold tracking-tight mb-4" style={{ color: '#d7d7d7' }}>Speel een interactieve quiz met je groep</h1>
+            <p className="leading-relaxed mb-6" style={{ color: '#d7d7d7' }}>
               Start als Host, kies categorieën en het aantal rondes. Spelers registreren met hun naam en spelen live mee op hun eigen apparaat.
               Scores worden automatisch bijgehouden met slimme regels voor benaderingsvragen en afwisselende vraagtypes per ronde.
             </p>
@@ -72,7 +72,33 @@ export default function Home() {
             <li>Na de laatste ronde zie je de totaalscore en de winnaar(s).</li>
           </ol>
         </section>
-      </main>
+      
+        <section
+  className="seo-content mt-12 text-sm leading-relaxed"
+  style={{ color: '#d7d7d7' }}
+>
+  <h2 className="text-lg font-semibold mb-3">Waarom kiezen voor Kwizzen?</h2>
+  <p className="mb-3">
+    Kwizzen.nl is dé plek om samen een <strong>online quiz</strong> of 
+    <strong>pubquiz</strong> te spelen. Of je nu met vrienden, familie 
+    of collega’s bent – je start eenvoudig een quiz als host en iedereen 
+    kan direct meedoen via de telefoon of laptop. 
+  </p>
+  <p className="mb-3">
+    Je kiest uit verschillende <strong>categorieën</strong> zoals 
+    sport, geschiedenis, kunst & literatuur, muziek en meer. 
+    Elke ronde bestaat uit afwisselende vraagtypes: meerkeuze, 
+    waar/niet waar, benadering en combinaties. Scores worden automatisch 
+    bijgehouden en er verschijnt een live ranglijst.
+  </p>
+  <p>
+    Een quiz organiseren was nog nooit zo makkelijk: gratis, interactief 
+    en altijd leuk om te spelen. Probeer het vandaag nog en ontdek 
+    waarom Kwizzen.nl de ideale oplossing is voor 
+    <strong> teambuilding, spelavonden of online events</strong>.
+  </p>
+</section>
+</main>
 
       <footer className="mt-10 py-6 text-center text-sm" style={{ color: '#4A3D35' }}>
         © {new Date().getFullYear()} Kwizzen — Veel quizplezier!
