@@ -1,21 +1,35 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Brand base */
+  --background: #4A3D35; /* donkerbruin */
+  --foreground: #F8F7F3; /* gebroken wit */
+  --accent: #F4A641; /* mosterdgeel */
+
+  /* Category accents */
+  --cat-geschiedenis: #C1440E;
+  --cat-wetenschap: #1E6FB6; /* Wetenschap & Technologie */
+  --cat-sport: #2D9F50;
+  --cat-eten: #F08A24; /* Eten & Drinken */
+  --cat-muziekfilm: #7B2CBF; /* Muziek & Film */
+  --cat-merken: #FFD700; /* Merken & Logo’s */
+  --cat-economie: #006D77;
+  --cat-kunst: #B22257; /* Kunst & Literatuur */
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-accent: var(--accent);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    /* Keep the brand colors consistent in dark mode for this design */
+    --background: #4A3D35;
+    --foreground: #F8F7F3;
   }
 }
 
@@ -24,3 +38,40 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Category accent helpers */
+.category-theme {
+  /* Expect --category-color to be set inline from React */
+}
+
+.badge-accent {
+  border: 1px solid var(--category-color);
+  background: color-mix(in srgb, var(--category-color) 18%, var(--background));
+  color: var(--foreground);
+}
+
+.panel-accent {
+  border-left: 4px solid var(--category-color);
+  background: color-mix(in srgb, var(--category-color) 12%, #ffffff);
+}
+
+.btn-accent {
+  border: 2px solid var(--category-color);
+  background: color-mix(in srgb, var(--category-color) 8%, transparent);
+  color: var(--foreground);
+  transition: background .15s ease, border-color .15s ease, transform .05s ease;
+}
+.btn-accent:hover {
+  background: color-mix(in srgb, var(--category-color) 22%, transparent);
+}
+.btn-accent.selected {
+  background: var(--category-color);
+  border-color: var(--category-color);
+  color: var(--foreground);
+}
+.btn-category {
+  background: var(--category-color);
+  color: var(--foreground);
+}
+.btn-category:hover { filter: brightness(0.96); }
+.btn-category:disabled { opacity: .5; cursor: not-allowed; }

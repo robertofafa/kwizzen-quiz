@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSheets, SPREADSHEET_ID } from "@/lib/sheets";
 
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
 // GET - Haal alle geregistreerde spelers op
 export async function GET() {
   try {
@@ -18,18 +21,27 @@ export async function GET() {
       return NextResponse.json({ spelers: [] })
     }
 
-    // Unieke spelers verzamelen (speler_id in kolom A) - alleen van vandaag
-    const vandaag = new Date().toISOString().split('T')[0]
+    // Zoek de laatste CLEAR_ALL entry om te bepalen welke registraties geldig zijn
+    let lastClearIndex = -1
+    for (let i = rows.length - 1; i >= 1; i--) { // Van achter naar voren zoeken
+      const row = rows[i]
+      if (row[0] === 'CLEAR_ALL' && row[1] === 'CLEAR_ALL') {
+        lastClearIndex = i
+        break
+      }
+    }
+    
+    // Unieke spelers verzamelen (speler_id in kolom A) - alleen na laatste CLEAR_ALL
     const spelerMap = new Map()
     
-    for (let i = 1; i < rows.length; i++) { // Skip header
+    for (let i = Math.max(1, lastClearIndex + 1); i < rows.length; i++) { // Start na laatste CLEAR_ALL
       const row = rows[i]
       const spelerId = row[0]
       const sessieId = row[1]  
       const datum = row[3]
       
-      // Alleen registraties van vandaag en met REGISTRATIE sessie
-      if (spelerId && sessieId === 'REGISTRATIE' && datum && datum.startsWith(vandaag)) {
+      // Alleen registraties met REGISTRATIE sessie (niet CLEAR_ALL of VERWIJDERD)
+      if (spelerId && sessieId === 'REGISTRATIE' && datum) {
         // Haal speler naam uit speler_id (format: "Naam_RandomID")
         const naam = spelerId.split('_')[0] || spelerId
         
@@ -80,17 +92,31 @@ export async function POST(request: NextRequest) {
     
     const sheets = await getSheets()
     
-    // Check of speler al bestaat (zelfde naam)
+    // Check of speler al bestaat (zelfde naam) - alleen in huidige sessie
     const existingResponse = await sheets.spreadsheets.values.get({
       spreadsheetId: SPREADSHEET_ID,
-      range: 'logboek!A:A',
+      range: 'logboek!A:B',
     })
     
     const existingRows = existingResponse.data.values || []
-    const existingNames = existingRows.slice(1).map(row => {
-      const id = row[0] || ''
-      return id.split('_')[0]
-    })
+    
+    // Zoek de laatste CLEAR_ALL entry
+    let lastClearIndex = -1
+    for (let i = existingRows.length - 1; i >= 1; i--) {
+      const row = existingRows[i]
+      if (row[0] === 'CLEAR_ALL' && row[1] === 'CLEAR_ALL') {
+        lastClearIndex = i
+        break
+      }
+    }
+    
+    // Check alleen registraties na laatste CLEAR_ALL
+    const existingNames = existingRows.slice(Math.max(1, lastClearIndex + 1))
+      .filter(row => row[1] === 'REGISTRATIE') // Alleen REGISTRATIE entries
+      .map(row => {
+        const id = row[0] || ''
+        return id.split('_')[0]
+      })
     
     if (existingNames.includes(naam.trim())) {
       return NextResponse.json(
@@ -134,10 +160,38 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// DELETE - Verwijder speler (optioneel voor host)
+// DELETE - Verwijder speler of wis alle registraties
 export async function DELETE(request: NextRequest) {
   try {
-    const { spelerId } = await request.json()
+    const { spelerId, actie } = await request.json()
+    
+    const sheets = await getSheets()
+    
+    if (actie === 'clear_all') {
+      // Wis alle registraties door een CLEAR_ALL entry toe te voegen
+      const clearTijd = new Date().toISOString()
+      
+      await sheets.spreadsheets.values.append({
+        spreadsheetId: SPREADSHEET_ID,
+        range: 'logboek!A:F',
+        valueInputOption: 'RAW',
+        requestBody: {
+          values: [[
+            'CLEAR_ALL',      // speler_id
+            'CLEAR_ALL',      // sessie_id  
+            'CLEAR_001',      // vraag_id
+            clearTijd,        // datum
+            'Alle registraties gewist door host', // gekozenAntwoord
+            0                 // isCorrect
+          ]]
+        }
+      })
+
+      return NextResponse.json({ 
+        success: true,
+        message: 'Alle registraties gewist'
+      })
+    }
     
     if (!spelerId) {
       return NextResponse.json(
@@ -146,8 +200,6 @@ export async function DELETE(request: NextRequest) {
       )
     }
 
-    const sheets = await getSheets()
-    
     // Markeer speler als verwijderd in logboek
     const verwijderTijd = new Date().toISOString()
     

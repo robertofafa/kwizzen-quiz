@@ -85,23 +85,23 @@ export default function WachtenPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-blue-50 flex items-center justify-center">
+      <div className="min-h-screen flex items-center justify-center" style={{ background: 'var(--background)', color: 'var(--foreground)' }}>
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Verbinden met quiz...</p>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto mb-4" style={{ borderColor: 'var(--accent)' }}></div>
+          <p>Verbinden met quiz...</p>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
+    <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'var(--background)', color: 'var(--foreground)', ['--category-color' as any]: 'var(--accent)' }}>
       <div className="max-w-lg w-full bg-white rounded-lg shadow-lg p-8">
         
         {/* Header */}
         <div className="text-center mb-8">
-          <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4" style={{ background: 'color-mix(in srgb, var(--accent) 20%, white)' }}>
+            <svg className="w-8 h-8" style={{ color: 'var(--accent)' }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           </div>
@@ -130,9 +130,9 @@ export default function WachtenPage() {
           </div>
 
           {quizStatus.actief && (
-            <div className="flex justify-between items-center p-4 bg-blue-50 rounded-lg">
+            <div className="flex justify-between items-center p-4 panel-accent rounded-lg">
               <span className="font-medium text-gray-700">Huidige ronde:</span>
-              <span className="text-lg font-bold text-blue-600">
+              <span className="text-lg font-bold" style={{ color: 'var(--accent)' }}>
                 Ronde {quizStatus.ronde} - Vraag {quizStatus.vraagIndex + 1}
               </span>
             </div>
@@ -145,9 +145,9 @@ export default function WachtenPage() {
             <div className="mb-4">
               <div className="animate-pulse">
                 <div className="flex justify-center space-x-1 mb-4">
-                  <div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" style={{animationDelay: '0ms'}}></div>
-                  <div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" style={{animationDelay: '150ms'}}></div>
-                  <div className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" style={{animationDelay: '300ms'}}></div>
+                  <div className="w-2 h-2 rounded-full animate-bounce" style={{animationDelay: '0ms', background: 'var(--accent)'}}></div>
+                  <div className="w-2 h-2 rounded-full animate-bounce" style={{animationDelay: '150ms', background: 'var(--accent)'}}></div>
+                  <div className="w-2 h-2 rounded-full animate-bounce" style={{animationDelay: '300ms', background: 'var(--accent)'}}></div>
                 </div>
               </div>
               <p className="text-gray-600 mb-2">De host zal de quiz binnenkort starten...</p>
@@ -177,7 +177,8 @@ export default function WachtenPage() {
           
           <button
             onClick={() => window.location.reload()}
-            className="w-full bg-blue-100 text-blue-700 py-2 px-4 rounded-lg font-medium hover:bg-blue-200 transition duration-200"
+            className="w-full py-2 px-4 rounded-lg font-medium transition duration-200"
+            style={{ background: 'color-mix(in srgb, var(--accent) 18%, white)', color: 'var(--foreground)' }}
           >
             Pagina verversen
           </button>

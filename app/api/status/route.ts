@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSheets, SPREADSHEET_ID } from "@/lib/sheets";
 
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
 
 interface QuizStatus {
   actief: boolean
@@ -129,6 +132,24 @@ async function startQuiz(sheets: any, categorien: string[], rondes: number) {
     
     const sessieId = `SESS${Date.now()}`
     const quizId = `QUIZ_${Date.now()}`;
+
+    // Clear alle registraties bij start nieuwe quiz
+    const clearTijd = new Date().toISOString()
+    await sheets.spreadsheets.values.append({
+      spreadsheetId: SPREADSHEET_ID,
+      range: 'logboek!A:F',
+      valueInputOption: 'RAW',
+      requestBody: {
+        values: [[
+          'CLEAR_ALL',      // speler_id
+          'CLEAR_ALL',      // sessie_id  
+          'CLEAR_001',      // vraag_id
+          clearTijd,        // datum
+          'Quiz gestart - registraties gewist', // gekozenAntwoord
+          0                 // isCorrect
+        ]]
+      }
+    })
 
     // Haal vragen op uit Google Sheets op basis van categorieën
     const rondeVragen = await selecteerVragenVoorRonde(categorien, 1)

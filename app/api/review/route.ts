@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSheets, SPREADSHEET_ID } from "@/lib/sheets";
 
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
 
 // POST - Markeer vraag voor review
 export async function POST(req: NextRequest) {

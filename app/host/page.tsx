@@ -233,11 +233,27 @@ export default function HostPage() {
       if (response.ok) {
         const data = await response.json()
         setQuizStatus(data)
+        // Clear player registrations when quiz ends
+        await clearRegistrations()
       }
     } catch (err) {
       setError('Fout bij beëindigen quiz')
     }
     setLoading(false)
+  }
+
+  const clearRegistrations = async () => {
+    try {
+      await fetch('/api/spelers', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actie: 'clear_all' })
+      })
+      // Refresh player list
+      await fetchSpelers()
+    } catch (err) {
+      console.error('Fout bij legen registraties:', err)
+    }
   }
 
   const markeerSlechteVraag = async () => {
@@ -263,7 +279,14 @@ export default function HostPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-100 p-6">
+    <div
+      className="min-h-screen p-6"
+      style={{
+        background: 'var(--background)',
+        color: 'var(--foreground)',
+        ['--category-color' as any]: 'var(--accent)'
+      }}
+    >
       <div className="max-w-6xl mx-auto">
         
         {/* Header */}
@@ -371,13 +394,25 @@ export default function HostPage() {
                   )}
                 </div>
 
-                <button
-                  onClick={startQuiz}
-                  disabled={loading || spelers.length === 0 || selectedCategorien.length === 0}
-                  className="w-full bg-blue-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {loading ? 'Bezig...' : 'Start Quiz'}
-                </button>
+                <div className="space-y-3">
+                  <button
+                    onClick={startQuiz}
+                    disabled={loading || spelers.length === 0 || selectedCategorien.length === 0}
+                    className="w-full btn-category py-3 px-6 rounded-lg font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {loading ? 'Bezig...' : 'Start Quiz'}
+                  </button>
+                  
+                  {spelers.length > 0 && (
+                    <button
+                      onClick={clearRegistrations}
+                      disabled={loading}
+                      className="w-full bg-gray-100 text-gray-700 py-2 px-4 rounded-lg font-medium hover:bg-gray-200 disabled:opacity-50"
+                    >
+                      {loading ? 'Bezig...' : 'Wis Alle Registraties'}
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
@@ -391,7 +426,7 @@ export default function HostPage() {
                   <div className="mb-6 p-6 bg-white border-2 border-blue-200 rounded-lg shadow-sm">
                     <div className="flex justify-between items-start mb-4">
                       <h3 className="font-bold text-xl text-gray-900">Huidige Vraag</h3>
-                      <div className="text-sm bg-blue-100 px-3 py-1 rounded-full">
+                      <div className="text-sm px-3 py-1 rounded-full badge-accent">
                         {quizStatus.huidigVraag.categorie} | {quizStatus.huidigVraag.type}
                       </div>
                     </div>
@@ -403,7 +438,7 @@ export default function HostPage() {
                     </div>
                     
                     {quizStatus.huidigVraag.opties && (
-                      <div className="mb-4 p-3 bg-yellow-50 rounded-lg">
+                      <div className="mb-4 p-3 panel-accent rounded-lg">
                         <p className="font-semibold text-gray-800 mb-2">Antwoordopties:</p>
                         <p className="text-gray-700">{quizStatus.huidigVraag.opties}</p>
                       </div>
@@ -423,11 +458,11 @@ export default function HostPage() {
                   <button
                     onClick={volgendeVraag}
                     disabled={volgendeVraagLoading}
-                    className="bg-green-600 text-white py-2 px-4 rounded hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="btn-category text-white py-2 px-4 rounded disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {volgendeVraagLoading ? (
                       <div className="flex items-center">
-                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 mr-2" style={{ borderColor: 'var(--foreground)' }}></div>
                         Laden...
                       </div>
                     ) : (
@@ -441,6 +476,14 @@ export default function HostPage() {
                   >
                     Markeer Slechte Vraag
                   </button>
+
+                  <button
+                    onClick={beeindigQuiz}
+                    disabled={loading}
+                    className="bg-red-600 text-white py-2 px-4 rounded hover:bg-red-700 disabled:opacity-50"
+                  >
+                    {loading ? 'Bezig...' : 'Stop Quiz'}
+                  </button>
                 </div>
               </div>
             )}
@@ -453,7 +496,7 @@ export default function HostPage() {
                   
                   {scoresLoading ? (
                     <div className="flex items-center justify-center p-8">
-                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mr-3"></div>
+                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 mr-3" style={{ borderColor: 'var(--accent)' }}></div>
                       <span>Laden...</span>
                     </div>
                   ) : (
@@ -513,11 +556,11 @@ export default function HostPage() {
                           {/* Actieve Vraag Details */}
                           {rondeDetails[activeVraag] && (
                             <div className="space-y-4">
-                              <div className="p-4 bg-blue-50 rounded-lg border-l-4 border-blue-400">
-                                <h4 className="font-semibold text-blue-900 mb-2">
+                              <div className="p-4 panel-accent rounded-lg">
+                                <h4 className="font-semibold mb-2">
                                   Vraag {activeVraag + 1}
                                 </h4>
-                                <p className="text-blue-800 mb-3">
+                                <p className="mb-3">
                                   {rondeDetails[activeVraag].vraag}
                                 </p>
                                 <div className="bg-white p-3 rounded border">
@@ -567,13 +610,23 @@ export default function HostPage() {
                     </>
                   )}
 
-                  <button
-                    onClick={toonRanglijst}
-                    disabled={loading}
-                    className="w-full bg-purple-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-purple-700 disabled:opacity-50"
-                  >
-                    {loading ? 'Laden...' : 'Ga naar Ranglijst'}
-                  </button>
+                  <div className="space-y-3">
+                    <button
+                      onClick={toonRanglijst}
+                      disabled={loading}
+                      className="w-full bg-purple-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-purple-700 disabled:opacity-50"
+                    >
+                      {loading ? 'Laden...' : 'Ga naar Ranglijst'}
+                    </button>
+                    
+                    <button
+                      onClick={beeindigQuiz}
+                      disabled={loading}
+                      className="w-full bg-red-600 text-white py-3 px-6 rounded-lg font-semibold hover:bg-red-700 disabled:opacity-50"
+                    >
+                      {loading ? 'Bezig...' : 'Stop Quiz'}
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
