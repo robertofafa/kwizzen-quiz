@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import KwizzenLogo from '../components/KwizzenLogo'
+import { apiCallWithRetry, useConnectionStatus, saveCriticalData, getCriticalData } from '../../lib/api-utils'
 
 interface Speler {
   id: string
@@ -53,6 +54,7 @@ export default function HostPage() {
   const [selectedCategorien, setSelectedCategorien] = useState<string[]>([])
   const [hostSpeeltMee, setHostSpeeltMee] = useState<boolean>(false)
   const [hostNaam, setHostNaam] = useState<string>('Host (Quizmaster)')
+  const [hostMode, setHostMode] = useState<'host' | 'player'>('host') // 'host' = host panel, 'player' = quiz speler
   const [loading, setLoading] = useState(false)
   const [volgendeVraagLoading, setVolgendeVraagLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -62,6 +64,11 @@ export default function HostPage() {
   const [rondeDetails, setRondeDetails] = useState<RondeDetails[]>([])
   const [activeVraag, setActiveVraag] = useState<number>(0)
   const [scoresLoading, setScoresLoading] = useState(false)
+  const [connectionError, setConnectionError] = useState<string | null>(null)
+  const [retryCount, setRetryCount] = useState(0)
+  
+  // Connection status
+  const { isOnline, connectionLost } = useConnectionStatus()
 
   // Poll data elke 8 seconden
   useEffect(() => {
@@ -85,43 +92,118 @@ export default function HostPage() {
   }, [quizStatus.fase, quizStatus.ronde])
 
   const fetchSpelers = async () => {
-    try {
-      const response = await fetch('/api/spelers')
-      if (response.ok) {
-        const data = await response.json()
-        setSpelers(data.spelers || [])
+    // Probeer eerst cached data te gebruiken als we offline zijn
+    if (!isOnline) {
+      const cachedSpelers = getCriticalData<Speler[]>('spelers')
+      if (cachedSpelers) {
+        setSpelers(cachedSpelers)
+        setConnectionError('Offline - toont laatste bekende spelers')
+        return
       }
-    } catch (err) {
-      console.error('Fout bij ophalen spelers:', err)
+    }
+
+    const result = await apiCallWithRetry<{spelers: Speler[]}>('/api/spelers', {
+      method: 'GET',
+    }, {
+      maxRetries: 3,
+      baseDelay: 1000,
+      maxDelay: 5000
+    })
+
+    if (result.success && result.data) {
+      setSpelers(result.data.spelers || [])
+      saveCriticalData('spelers', result.data.spelers || [])
+      setConnectionError(null)
+      setRetryCount(0)
+    } else {
+      setRetryCount(prev => prev + 1)
+      setConnectionError(result.error || 'Verbindingsfout')
+      
+      // Probeer cached data te gebruiken als fallback
+      const cachedSpelers = getCriticalData<Speler[]>('spelers')
+      if (cachedSpelers) {
+        setSpelers(cachedSpelers)
+        setConnectionError('Verbindingsfout - toont laatste bekende spelers')
+      }
     }
   }
 
   const fetchQuizStatus = async () => {
-    try {
-      const response = await fetch('/api/status')
-      if (response.ok) {
-        const data = await response.json()
-        setQuizStatus(data)
+    // Probeer eerst cached data te gebruiken als we offline zijn
+    if (!isOnline) {
+      const cachedStatus = getCriticalData<QuizStatus>('quizStatus')
+      if (cachedStatus) {
+        setQuizStatus(cachedStatus)
+        setConnectionError('Offline - toont laatste bekende status')
+        return
       }
-    } catch (err) {
-      console.error('Fout bij ophalen quiz status:', err)
+    }
+
+    const result = await apiCallWithRetry<QuizStatus>('/api/status', {
+      method: 'GET',
+    }, {
+      maxRetries: 3,
+      baseDelay: 1000,
+      maxDelay: 5000
+    })
+
+    if (result.success && result.data) {
+      setQuizStatus(result.data)
+      saveCriticalData('quizStatus', result.data)
+      setConnectionError(null)
+      setRetryCount(0)
+    } else {
+      setRetryCount(prev => prev + 1)
+      setConnectionError(result.error || 'Verbindingsfout')
+      
+      // Probeer cached data te gebruiken als fallback
+      const cachedStatus = getCriticalData<QuizStatus>('quizStatus')
+      if (cachedStatus) {
+        setQuizStatus(cachedStatus)
+        setConnectionError('Verbindingsfout - toont laatste bekende status')
+      }
     }
   }
 
   const fetchScores = async () => {
     setScoresLoading(true)
-    try {
-      const response = await fetch(`/api/scores?ronde=${quizStatus.ronde}&details=true`)
-      if (response.ok) {
-        const data = await response.json()
-        setScores(data.scores || [])
-        setRondeDetails(data.rondeDetails || [])
-      }
-    } catch (err) {
-      console.error('Fout bij ophalen scores:', err)
-    } finally {
+    
+    // Probeer eerst cached data te gebruiken
+    const cachedScores = getCriticalData<SpelerScore[]>('scores')
+    const cachedDetails = getCriticalData<RondeDetails[]>('rondeDetails')
+    
+    if (!isOnline && cachedScores && cachedDetails) {
+      setScores(cachedScores)
+      setRondeDetails(cachedDetails)
       setScoresLoading(false)
+      return
     }
+
+    const result = await apiCallWithRetry<{scores: SpelerScore[], rondeDetails: RondeDetails[]}>(
+      `/api/scores?ronde=${quizStatus.ronde}&details=true`,
+      { method: 'GET' },
+      { maxRetries: 3, baseDelay: 1000, maxDelay: 5000 }
+    )
+
+    if (result.success && result.data) {
+      setScores(result.data.scores || [])
+      setRondeDetails(result.data.rondeDetails || [])
+      
+      // Sla data op voor offline gebruik
+      saveCriticalData('scores', result.data.scores || [])
+      saveCriticalData('rondeDetails', result.data.rondeDetails || [])
+    } else {
+      // Gebruik cached data als fallback
+      if (cachedScores && cachedDetails) {
+        setScores(cachedScores)
+        setRondeDetails(cachedDetails)
+        setConnectionError('Verbindingsfout - toont laatste bekende scores')
+      } else {
+        console.error('Fout bij ophalen scores:', result.error)
+      }
+    }
+    
+    setScoresLoading(false)
   }
 
   const startQuiz = async () => {
@@ -154,13 +236,18 @@ export default function HostPage() {
         const data = await response.json()
         setQuizStatus(data)
         
-        // Als host kiest om mee te spelen, stuur hem naar quiz pagina
+        // Als host kiest om mee te spelen, ga direct naar player mode
         if (hostSpeeltMee) {
+          setHostMode('player')
+          // Registreer host als speler en open quiz pagina
           localStorage.setItem('spelerNaam', hostNaam)
           localStorage.setItem('spelerId', `HOST_${Date.now()}`)
           localStorage.setItem('isHost', 'true')
           // Open quiz pagina in nieuw tabblad
           window.open('/quiz', '_blank')
+        } else {
+          // Host blijft in host mode
+          setHostMode('host')
         }
       } else {
         const errorData = await response.json()
@@ -171,6 +258,23 @@ export default function HostPage() {
     }
 
     setLoading(false)
+  }
+
+  const switchToPlayerMode = () => {
+    // Registreer host als speler
+    localStorage.setItem('spelerNaam', hostNaam)
+    localStorage.setItem('spelerId', `HOST_${Date.now()}`)
+    localStorage.setItem('isHost', 'true')
+    setHostMode('player')
+    
+    // Open quiz pagina in nieuw tabblad
+    window.open('/quiz', '_blank')
+  }
+
+  const switchToHostMode = () => {
+    setHostMode('host')
+    // Sluit het quiz tabblad als het bestaat
+    // (Dit is moeilijk te implementeren vanwege browser security)
   }
 
   const volgendeVraag = async () => {
@@ -305,6 +409,25 @@ export default function HostPage() {
         
         {/* Header */}
         <div className="bg-white rounded-lg shadow p-6 mb-6">
+          {/* Connection Status Indicator */}
+          {connectionError && (
+            <div className={`mb-4 p-3 rounded-lg border-l-4 ${
+              connectionError.includes('Offline') 
+                ? 'bg-yellow-50 border-yellow-400 text-yellow-800'
+                : 'bg-red-50 border-red-400 text-red-800'
+            }`}>
+              <div className="flex items-center gap-2">
+                <span className="text-lg">
+                  {connectionError.includes('Offline') ? '📡' : '⚠️'}
+                </span>
+                <span className="text-sm font-medium">{connectionError}</span>
+                {retryCount > 0 && (
+                  <span className="text-xs opacity-75">(Poging {retryCount})</span>
+                )}
+              </div>
+            </div>
+          )}
+          
           <div className="flex items-center gap-4 mb-2">
             <KwizzenLogo size="md" showText={false} />
             <h1 className="text-3xl font-bold" style={{ color: '#4A3D35' }}>Quiz Host Panel</h1>
@@ -416,26 +539,6 @@ export default function HostPage() {
                   )}
                 </div>
 
-                {hostSpeeltMee && (
-                  <div className="mb-6">
-                    <label className="block text-sm font-medium mb-2" style={{ color: '#4A3D35' }}>
-                      Jouw naam als speler
-                    </label>
-                    <input
-                      type="text"
-                      value={hostNaam}
-                      onChange={(e) => setHostNaam(e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      style={{ color: '#4A3D35' }}
-                      placeholder="Vul je naam in..."
-                      maxLength={50}
-                    />
-                    <p className="text-xs mt-1" style={{ color: '#4A3D35' }}>
-                      Deze naam wordt gebruikt in de ranglijst
-                    </p>
-                  </div>
-                )}
-
                 <div className="mb-6">
                   <label className="block text-sm font-medium mb-2" style={{ color: '#4A3D35' }}>
                     Host Participatie
@@ -464,9 +567,29 @@ export default function HostPage() {
                       />
                       <div>
                         <div className="font-medium" style={{ color: '#4A3D35' }}>Host speelt ook mee</div>
-                        <div className="text-sm" style={{ color: '#4A3D35' }}>Je doet mee als medespeler en beheert tegelijk de quiz</div>
+                        <div className="text-sm" style={{ color: '#4A3D35' }}>Je kunt tijdens de quiz switchen tussen host mode en speler mode</div>
                       </div>
                     </label>
+                    
+                    {hostSpeeltMee && (
+                      <div className="ml-6 mt-3">
+                        <label className="block text-sm font-medium mb-2" style={{ color: '#4A3D35' }}>
+                          Jouw naam als speler
+                        </label>
+                        <input
+                          type="text"
+                          value={hostNaam}
+                          onChange={(e) => setHostNaam(e.target.value)}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          style={{ color: '#4A3D35' }}
+                          placeholder="Vul je naam in..."
+                          maxLength={50}
+                        />
+                        <p className="text-xs mt-1" style={{ color: '#4A3D35' }}>
+                          Deze naam wordt gebruikt in de ranglijst
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -495,10 +618,39 @@ export default function HostPage() {
             {/* Quiz actief - Vraag fase */}
             {quizStatus.actief && quizStatus.fase === 'vraag' && (
               <div className="bg-white rounded-lg shadow p-6">
-                <h2 className="text-xl font-semibold mb-4" style={{ color: '#4A3D35' }}>Quiz Besturing</h2>
+                <div className="flex justify-between items-center mb-4">
+                  <h2 className="text-xl font-semibold" style={{ color: '#4A3D35' }}>Quiz Besturing</h2>
+                  
+                  {/* Host Mode Toggle */}
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm font-medium" style={{ color: '#4A3D35' }}>Mode:</span>
+                    <div className="flex bg-gray-100 rounded-lg p-1">
+                      <button
+                        onClick={() => setHostMode('host')}
+                        className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${
+                          hostMode === 'host'
+                            ? 'bg-white text-gray-900 shadow-sm'
+                            : 'text-gray-600 hover:text-gray-900'
+                        }`}
+                      >
+                        🎮 Host Panel
+                      </button>
+                      <button
+                        onClick={switchToPlayerMode}
+                        className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${
+                          hostMode === 'player'
+                            ? 'bg-white text-gray-900 shadow-sm'
+                            : 'text-gray-600 hover:text-gray-900'
+                        }`}
+                      >
+                        🎯 Speel Mee
+                      </button>
+                    </div>
+                  </div>
+                </div>
                 
-                {/* Huidige Vraag */}
-                {quizStatus.huidigVraag && (
+                {/* Huidige Vraag - Alleen zichtbaar in host mode */}
+                {quizStatus.huidigVraag && hostMode === 'host' && (
                   <div className="mb-6 p-6 bg-white border-2 border-blue-200 rounded-lg shadow-sm">
                     <div className="flex justify-between items-start mb-4">
                       <h3 className="font-bold text-xl" style={{ color: '#4A3D35' }}>Huidige Vraag</h3>
@@ -529,10 +681,44 @@ export default function HostPage() {
                   </div>
                 )}
 
-                {/* Control Buttons */}
-                <div className="flex flex-wrap gap-3">
-                  {/* Host Participatie Knop */}
-                  {hostSpeeltMee && (
+                {/* Player Mode Message */}
+                {hostMode === 'player' && (
+                  <div className="mb-6 p-6 bg-blue-50 border-2 border-blue-200 rounded-lg shadow-sm">
+                    <div className="flex items-center gap-3 mb-3">
+                      <span className="text-2xl">🎯</span>
+                      <h3 className="font-bold text-xl" style={{ color: '#4A3D35' }}>Je speelt nu mee als speler!</h3>
+                    </div>
+                    <p className="text-gray-700 mb-4">
+                      Je ziet de vraag details niet meer om eerlijk te kunnen spelen. 
+                      Ga naar het quiz tabblad om mee te spelen, of ga terug naar host mode om de quiz te beheren.
+                    </p>
+                    <div className="flex gap-3">
+                      <button
+                        onClick={switchToHostMode}
+                        className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                      >
+                        🎮 Terug naar Host Panel
+                      </button>
+                      <button
+                        onClick={() => window.open('/quiz', '_blank')}
+                        className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
+                      >
+                        🎯 Open Quiz Tabblad
+                      </button>
+                    </div>
+                    <div className="mt-3 p-3 bg-yellow-50 rounded-lg border border-yellow-200">
+                      <p className="text-sm text-yellow-800">
+                        💡 <strong>Tip:</strong> Je kunt op elk moment switchen tussen host mode en speler mode tijdens de quiz.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Control Buttons - Alleen zichtbaar in host mode */}
+                {hostMode === 'host' && (
+                  <div className="flex flex-wrap gap-3">
+                    {/* Host Participatie Knop */}
+                    {hostSpeeltMee && (
                     <button
                       onClick={() => {
                         // Sla host gegevens op in localStorage zodat quiz pagina weet dat het de host is
@@ -576,7 +762,8 @@ export default function HostPage() {
                   >
                     {loading ? 'Bezig...' : 'Stop Quiz'}
                   </button>
-                </div>
+                  </div>
+                )}
               </div>
             )}
 

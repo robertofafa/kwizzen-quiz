@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import KwizzenLogo from '../components/KwizzenLogo'
 import SloganRotator from '../components/SloganRotator'
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd'
+import { apiCallWithRetry, useConnectionStatus, saveCriticalData, getCriticalData } from '../../lib/api-utils'
 
 interface Vraag {
   id: string
@@ -82,13 +83,46 @@ export default function QuizPage() {
   const [activeVraag, setActiveVraag] = useState<number>(0)
   const [scoresLoading, setScoresLoading] = useState(false)
   const [isHost, setIsHost] = useState(false)
+  const [connectionError, setConnectionError] = useState<string | null>(null)
+  const [retryCount, setRetryCount] = useState(0)
   
   // Drag & Drop states
   const [volgordeItems, setVolgordeItems] = useState<DragItem[]>([])
   const [combinatieMatches, setCombinatieMatches] = useState<CombinatieItem[]>([])
   const [availableRightItems, setAvailableRightItems] = useState<DragItem[]>([])
   
+  // Connection status
+  const { isOnline, connectionLost } = useConnectionStatus()
+  
   const router = useRouter()
+
+  // Functie om pending antwoorden te verzenden
+  const sendPendingAnswers = async () => {
+    try {
+      const pendingAnswers = JSON.parse(localStorage.getItem('pendingAnswers') || '[]')
+      if (pendingAnswers.length === 0) return
+
+      console.log(`Verzenden van ${pendingAnswers.length} pending antwoorden...`)
+      
+      for (const answer of pendingAnswers) {
+        const result = await apiCallWithRetry<{success: boolean}>('/api/logboek', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(answer)
+        }, { maxRetries: 2, baseDelay: 500, maxDelay: 2000 })
+        
+        if (result.success) {
+          console.log('Pending antwoord succesvol verzonden:', answer.vraag_id)
+        }
+      }
+      
+      // Leeg pending answers na succesvolle verzending
+      localStorage.removeItem('pendingAnswers')
+      setConnectionError(null)
+    } catch (error) {
+      console.error('Fout bij verzenden pending antwoorden:', error)
+    }
+  }
 
   useEffect(() => {
     // Check of speler is ingelogd
@@ -123,6 +157,13 @@ export default function QuizPage() {
     }
   }, [quizStatus.fase, quizStatus.ronde])
 
+  // Verzend pending antwoorden wanneer verbinding terugkomt
+  useEffect(() => {
+    if (isOnline && !connectionLost) {
+      sendPendingAnswers()
+    }
+  }, [isOnline, connectionLost])
+
 
   // Reset antwoord zodra er een nieuwe vraag geladen wordt
   useEffect(() => {
@@ -154,10 +195,9 @@ export default function QuizPage() {
     console.log('Opties gevonden:', opties)
     console.log('Items gemaakt:', items)
     
-    // Shuffle items voor random volgorde
-    const shuffled = [...items].sort(() => Math.random() - 0.5)
-    setVolgordeItems(shuffled)
-    console.log('Shuffled items ingesteld:', shuffled)
+    // Items in juiste volgorde starten (niet shufflen)
+    setVolgordeItems(items)
+    console.log('Items ingesteld in juiste volgorde:', items)
     
     // Reset gekozen antwoord
     setGekozenAntwoord('')
@@ -327,60 +367,116 @@ export default function QuizPage() {
   }
 
   const checkQuizStatus = async () => {
-    try {
-      const response = await fetch('/api/status')
-      if (response.ok) {
-        const status = await response.json()
-        
-        // Prevent jumping between summary/leaderboard phases
-        if ((quizStatus.fase === 'ronde-samenvatting' || quizStatus.fase === 'ranglijst') &&
-            (status.fase === 'ronde-samenvatting' || status.fase === 'ranglijst')) {
-          // Only update if it's a different phase or ronde
-          if (status.fase !== quizStatus.fase || status.ronde !== quizStatus.ronde) {
-            setQuizStatus(status)
-          }
-          return
-        }
-        
-        if (status.huidigVraag) {
-          setLastVraagId(status.huidigVraag.id)
-        }
-        
-        setQuizStatus(status)
-        // Beperk jitter: alleen redirecten na 2 opeenvolgende "inactief/setup" polls
-        if (!status.actief || status.fase === 'setup') {
-          setInactiveStreak(prev => {
-            const next = prev + 1
-            if (next >= 2) {
-              router.push('/wachten')
-            }
-            return next
-          })
-        } else {
-          if (inactiveStreak !== 0) setInactiveStreak(0)
-        }
+    // Probeer eerst cached data te gebruiken als we offline zijn
+    if (!isOnline) {
+      const cachedStatus = getCriticalData<QuizStatus>('quizStatus')
+      if (cachedStatus) {
+        setQuizStatus(cachedStatus)
+        setConnectionError('Offline - toont laatste bekende status')
+        return
       }
-    } catch (error) {
-      console.error('Fout bij ophalen quiz status:', error)
-    } finally {
-      setLoading(false)
     }
+
+    const result = await apiCallWithRetry<QuizStatus>('/api/status', {
+      method: 'GET',
+    }, {
+      maxRetries: 3,
+      baseDelay: 1000,
+      maxDelay: 5000
+    })
+
+    if (result.success && result.data) {
+      const status = result.data
+      
+      // Sla kritieke data op voor offline gebruik
+      saveCriticalData('quizStatus', status)
+      
+      // Reset error state bij succesvolle verbinding
+      setConnectionError(null)
+      setRetryCount(0)
+      
+      // Prevent jumping between summary/leaderboard phases
+      if ((quizStatus.fase === 'ronde-samenvatting' || quizStatus.fase === 'ranglijst') &&
+          (status.fase === 'ronde-samenvatting' || status.fase === 'ranglijst')) {
+        // Only update if it's a different phase or ronde
+        if (status.fase !== quizStatus.fase || status.ronde !== quizStatus.ronde) {
+          setQuizStatus(status)
+        }
+        return
+      }
+      
+      if (status.huidigVraag) {
+        setLastVraagId(status.huidigVraag.id)
+      }
+      
+      setQuizStatus(status)
+      // Beperk jitter: alleen redirecten na 2 opeenvolgende "inactief/setup" polls
+      if (!status.actief || status.fase === 'setup') {
+        setInactiveStreak(prev => {
+          const next = prev + 1
+          if (next >= 2) {
+            router.push('/wachten')
+          }
+          return next
+        })
+      } else {
+        if (inactiveStreak !== 0) setInactiveStreak(0)
+      }
+    } else {
+      // Handle connection errors
+      setRetryCount(prev => prev + 1)
+      setConnectionError(result.error || 'Verbindingsfout')
+      
+      // Probeer cached data te gebruiken als fallback
+      const cachedStatus = getCriticalData<QuizStatus>('quizStatus')
+      if (cachedStatus) {
+        setQuizStatus(cachedStatus)
+        setConnectionError('Verbindingsfout - toont laatste bekende status')
+      }
+    }
+    
+    setLoading(false)
   }
 
   const fetchScores = async () => {
     setScoresLoading(true)
-    try {
-      const response = await fetch(`/api/scores?ronde=${quizStatus.ronde}&details=true`)
-      if (response.ok) {
-        const data = await response.json()
-        setScores(data.scores || [])
-        setRondeDetails(data.rondeDetails || [])
-      }
-    } catch (err) {
-      console.error('Fout bij ophalen scores:', err)
-    } finally {
+    
+    // Probeer eerst cached data te gebruiken
+    const cachedScores = getCriticalData<SpelerScore[]>('scores')
+    const cachedDetails = getCriticalData<RondeDetails[]>('rondeDetails')
+    
+    if (!isOnline && cachedScores && cachedDetails) {
+      setScores(cachedScores)
+      setRondeDetails(cachedDetails)
       setScoresLoading(false)
+      return
     }
+
+    const result = await apiCallWithRetry<{scores: SpelerScore[], rondeDetails: RondeDetails[]}>(
+      `/api/scores?ronde=${quizStatus.ronde}&details=true`,
+      { method: 'GET' },
+      { maxRetries: 3, baseDelay: 1000, maxDelay: 5000 }
+    )
+
+    if (result.success && result.data) {
+      setScores(result.data.scores || [])
+      setRondeDetails(result.data.rondeDetails || [])
+      
+      // Sla data op voor offline gebruik
+      saveCriticalData('scores', result.data.scores || [])
+      saveCriticalData('rondeDetails', result.data.rondeDetails || [])
+    } else {
+      // Gebruik cached data als fallback
+      if (cachedScores && cachedDetails) {
+        setScores(cachedScores)
+        setRondeDetails(cachedDetails)
+        setConnectionError('Verbindingsfout - toont laatste bekende scores')
+      } else {
+        console.error('Fout bij ophalen scores:', result.error)
+      }
+    }
+    
+    setScoresLoading(false)
   }
 
   const verstuurAntwoord = async () => {
@@ -388,40 +484,64 @@ export default function QuizPage() {
 
     setSubmitLoading(true)
 
-    try {
-      // Bereken of het antwoord correct is
-      let isCorrect = false
-      
-      if (quizStatus.huidigVraag.type === 'Benaderingsvraag') {
-        const correctAntwoord = parseFloat(quizStatus.huidigVraag.correct_antwoord)
-        const gegevenAntwoord = parseFloat(gekozenAntwoord)
-        if (!isNaN(correctAntwoord) && !isNaN(gegevenAntwoord)) {
-          isCorrect = Math.abs(correctAntwoord - gegevenAntwoord) === 0
-        }
-      } else {
-        isCorrect = gekozenAntwoord.trim().toLowerCase() === quizStatus.huidigVraag.correct_antwoord.trim().toLowerCase()
-      }
+    // Bereken of het antwoord correct is
+    let isCorrect = false
+    
+    if (quizStatus.huidigVraag.type === 'Benaderingsvraag' || quizStatus.huidigVraag.type === 'Benadering') {
+      // Voor benaderingsvragen wordt de evaluatie later gedaan op basis van alle antwoorden
+      // Hier markeren we het als "niet correct" en laten de server de dichtsbij wint logica doen
+      isCorrect = false
+    } else if (quizStatus.huidigVraag.type === 'Combinatie') {
+      // Voor combinatie vragen vergelijken we de exacte string match
+      isCorrect = gekozenAntwoord.trim() === quizStatus.huidigVraag.correct_antwoord.trim()
+    } else {
+      isCorrect = gekozenAntwoord.trim().toLowerCase() === quizStatus.huidigVraag.correct_antwoord.trim().toLowerCase()
+    }
 
-      // Log antwoord naar logboek
-      const response = await fetch('/api/logboek', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          speler_id: spelerId,
-          sessie_id: `RONDE_${quizStatus.ronde}`,
-          vraag_id: quizStatus.huidigVraag.id,
-          gekozenAntwoord: gekozenAntwoord,
-          isCorrect: isCorrect ? 1 : 0
-        })
+    // Log antwoord naar logboek met retry logica
+    const result = await apiCallWithRetry<{success: boolean}>('/api/logboek', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        speler_id: spelerId,
+        sessie_id: `RONDE_${quizStatus.ronde}`,
+        vraag_id: quizStatus.huidigVraag.id,
+        gekozenAntwoord: gekozenAntwoord,
+        isCorrect: isCorrect ? 1 : 0
       })
+    }, {
+      maxRetries: 5, // Meer retries voor kritieke data
+      baseDelay: 1000,
+      maxDelay: 8000
+    })
 
-      if (response.ok) {
-        setAntwoordVerstuurd(true)
+    if (result.success) {
+      setAntwoordVerstuurd(true)
+      setConnectionError(null)
+    } else {
+      // Sla antwoord lokaal op als fallback
+      const pendingAnswer = {
+        speler_id: spelerId,
+        sessie_id: `RONDE_${quizStatus.ronde}`,
+        vraag_id: quizStatus.huidigVraag.id,
+        gekozenAntwoord: gekozenAntwoord,
+        isCorrect: isCorrect ? 1 : 0,
+        timestamp: Date.now()
       }
-    } catch (error) {
-      console.error('Fout bij versturen antwoord:', error)
+      
+      try {
+        const existingPending = JSON.parse(localStorage.getItem('pendingAnswers') || '[]')
+        existingPending.push(pendingAnswer)
+        localStorage.setItem('pendingAnswers', JSON.stringify(existingPending))
+        
+        setAntwoordVerstuurd(true)
+        setConnectionError('Antwoord opgeslagen lokaal - wordt later verzonden')
+      } catch (error) {
+        console.error('Fout bij opslaan antwoord lokaal:', error)
+        setConnectionError('Fout bij versturen antwoord: ' + result.error)
+      }
     }
 
     setSubmitLoading(false)
@@ -766,6 +886,25 @@ export default function QuizPage() {
       <div className="min-h-screen p-4" style={{ background: 'var(--background)', color: 'var(--foreground)' }}>
         <div className="max-w-4xl mx-auto">
           <div className={`rounded-lg shadow-lg p-6 mb-6 ${isHost ? 'bg-blue-50 border-2 border-blue-200' : 'bg-white'}`}>
+            {/* Connection Status Indicator */}
+            {connectionError && (
+              <div className={`mb-4 p-3 rounded-lg border-l-4 ${
+                connectionError.includes('Offline') 
+                  ? 'bg-yellow-50 border-yellow-400 text-yellow-800'
+                  : 'bg-red-50 border-red-400 text-red-800'
+              }`}>
+                <div className="flex items-center gap-2">
+                  <span className="text-lg">
+                    {connectionError.includes('Offline') ? '📡' : '⚠️'}
+                  </span>
+                  <span className="text-sm font-medium">{connectionError}</span>
+                  {retryCount > 0 && (
+                    <span className="text-xs opacity-75">(Poging {retryCount})</span>
+                  )}
+                </div>
+              </div>
+            )}
+            
             <div className="flex items-center gap-4 mb-4">
               <KwizzenLogo size="md" showText={false} />
               <h1 className="text-2xl font-bold" style={{ color: '#4A3D35' }}>Ronde {quizStatus.ronde} Samenvatting</h1>
@@ -899,23 +1038,51 @@ export default function QuizPage() {
                             <h5 className="font-semibold mb-2 text-base" style={{ color: '#4A3D35' }}>Jouw antwoord:</h5>
                             {(() => {
                               const mijnAntwoord = rondeDetails[activeVraag].spelerAntwoorden.find(a => a.naam === spelerNaam)
+                              // Gebruik de server-side evaluatie (isCorrect uit rondeDetails)
+                              const isCorrect = mijnAntwoord?.isCorrect || false
                               return (
                                 <div className={`flex items-center space-x-3 ${
-                                  mijnAntwoord?.isCorrect ? 'text-green-700' : 'text-red-700'
+                                  isCorrect ? 'text-green-700' : 'text-red-700'
                                 }`}>
                                   <span className="font-medium text-lg">{mijnAntwoord?.gekozenAntwoord}</span>
                                   <span className={`w-6 h-6 rounded-full flex items-center justify-center text-sm font-bold ${
-                                    mijnAntwoord?.isCorrect
+                                    isCorrect
                                       ? 'bg-green-500 text-white'
                                       : 'bg-red-500 text-white'
                                   }`}>
-                                    {mijnAntwoord?.isCorrect ? '✓' : '✗'}
+                                    {isCorrect ? '✓' : '✗'}
                                   </span>
                                 </div>
                               )
                             })()}
                           </div>
                         )}
+
+                        {/* Alle Speler Antwoorden */}
+                        <div className="space-y-3">
+                          <h5 className="font-semibold text-base" style={{ color: '#4A3D35' }}>Antwoorden van spelers:</h5>
+                          {rondeDetails[activeVraag].spelerAntwoorden.map((antwoord, index) => (
+                            <div key={index} className={`p-3 rounded-lg border-2 ${
+                              antwoord.isCorrect 
+                                ? 'bg-green-50 border-green-300' 
+                                : 'bg-red-50 border-red-300'
+                            }`}>
+                              <div className="flex items-center justify-between">
+                                <div className="flex items-center space-x-3">
+                                  <span className="font-medium text-gray-800">{antwoord.naam}</span>
+                                  <span className="font-mono text-lg">{antwoord.gekozenAntwoord}</span>
+                                </div>
+                                <span className={`w-6 h-6 rounded-full flex items-center justify-center text-sm font-bold ${
+                                  antwoord.isCorrect
+                                    ? 'bg-green-500 text-white'
+                                    : 'bg-red-500 text-white'
+                                }`}>
+                                  {antwoord.isCorrect ? '✓' : '✗'}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -934,6 +1101,25 @@ export default function QuizPage() {
       <div className="min-h-screen p-4" style={{ background: 'var(--background)', color: 'var(--foreground)' }}>
         <div className="max-w-4xl mx-auto">
           <div className={`rounded-lg shadow-lg p-6 ${isHost ? 'bg-blue-50 border-2 border-blue-200' : 'bg-white'}`}>
+            {/* Connection Status Indicator */}
+            {connectionError && (
+              <div className={`mb-4 p-3 rounded-lg border-l-4 ${
+                connectionError.includes('Offline') 
+                  ? 'bg-yellow-50 border-yellow-400 text-yellow-800'
+                  : 'bg-red-50 border-red-400 text-red-800'
+              }`}>
+                <div className="flex items-center gap-2">
+                  <span className="text-lg">
+                    {connectionError.includes('Offline') ? '📡' : '⚠️'}
+                  </span>
+                  <span className="text-sm font-medium">{connectionError}</span>
+                  {retryCount > 0 && (
+                    <span className="text-xs opacity-75">(Poging {retryCount})</span>
+                  )}
+                </div>
+              </div>
+            )}
+            
             <div className="flex items-center gap-4 mb-4">
               <KwizzenLogo size="md" showText={false} />
               <h1 className="text-2xl font-bold" style={{ color: '#4A3D35' }}>Ranglijst Ronde {quizStatus.ronde}</h1>
@@ -1053,6 +1239,25 @@ export default function QuizPage() {
         
         {/* Header */}
         <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
+          {/* Connection Status Indicator */}
+          {connectionError && (
+            <div className={`mb-4 p-3 rounded-lg border-l-4 ${
+              connectionError.includes('Offline') 
+                ? 'bg-yellow-50 border-yellow-400 text-yellow-800'
+                : 'bg-red-50 border-red-400 text-red-800'
+            }`}>
+              <div className="flex items-center gap-2">
+                <span className="text-lg">
+                  {connectionError.includes('Offline') ? '📡' : '⚠️'}
+                </span>
+                <span className="text-sm font-medium">{connectionError}</span>
+                {retryCount > 0 && (
+                  <span className="text-xs opacity-75">(Poging {retryCount})</span>
+                )}
+              </div>
+            </div>
+          )}
+          
           <div className="flex justify-between items-center mb-4">
             <div className="flex items-center gap-4">
               <KwizzenLogo size="sm" showText={false} />

@@ -35,9 +35,12 @@ export const metadata: Metadata = {
     type: "website",
   },
   icons: {
-    icon: "/favicon.png",       // standaard favicon
-    shortcut: "/favicon.png",   // fallback voor oudere browsers
-    apple: "/favicon.png",      // iPhones/iPads
+    icon: [
+      { url: "/favicon.png", sizes: "32x32", type: "image/png" },
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/favicon.svg", type: "image/svg+xml" },
+    ],
+    apple: "/favicon.png",
   },
   };
 
